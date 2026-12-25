@@ -26,3 +26,8 @@ dist/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Web app
+node_modules/
+web/dist/
+*.tsbuildinfo

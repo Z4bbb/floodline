@@ -1,0 +1,130 @@
+@import 'tailwindcss';
+/* Layered, so that utility classes can override the map's own styles. */
+@import 'maplibre-gl/dist/maplibre-gl.css' layer(components);
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --color-accent: #1e3a8a;
+  --color-accent-strong: #172c6b;
+  --color-accent-soft: #eef2ff;
+  --animate-slide-in: slide-in 180ms ease-out;
+
+  @keyframes slide-in {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-slate-100);
+    color: var(--color-slate-900);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-slate-500);
+  }
+
+  .marker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 3px 8px;
+    border-radius: 999px;
+    border: 1.5px solid #fff;
+    box-shadow: 0 1px 4px rgb(15 23 42 / 0.3);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .marker-count {
+    min-width: 18px;
+    padding: 3px 5px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--color-slate-900);
+    text-align: center;
+  }
+
+  .arrive {
+    animation: arrive 450ms ease-out;
+  }
+
+  .marker[data-pulse='true']::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border: 2px solid var(--color-accent);
+    border-radius: 999px;
+    pointer-events: none;
+    animation: pulse-ring 1.3s ease-out infinite;
+  }
+
+  .marker[data-active='true'] {
+    border-color: var(--color-slate-900);
+    box-shadow: 0 0 0 3px rgb(30 58 138 / 0.35);
+    z-index: 2;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes pulse-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

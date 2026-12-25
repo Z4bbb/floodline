@@ -4,8 +4,9 @@ Files:
 
 - `metro_cebu.csv` (columns `code`, `barangay`, `city`)
 - `centres.csv` (columns `code`, `latitude`, `longitude`)
+- `boundaries.geojson` (properties `code`, `barangay`, `city`)
 
-Both come from the same dataset page:
+All come from the same dataset page:
 
 - Title: Philippines - Subnational Administrative Boundaries
 - Source: https://data.humdata.org/dataset/cod-ab-phl (OCHA Philippines; source PSA and NAMRIA)
@@ -28,8 +29,17 @@ For `centres.csv`:
   (`phl_admin_boundaries.geojson.zip`), retrieved 2026-12-25. The GeoJSON's
   metadata says updated 2026-12-18, valid_from 2025-02-13.
 - Computed the area-weighted centroid of each barangay polygon
-  (`adm4_pcode`). The boundaries themselves are not included.
+  (`adm4_pcode`).
 - 243 rows, one for each code in `metro_cebu.csv`.
+
+For `boundaries.geojson`:
+
+- Derived from the same GeoJSON as `centres.csv`: the `adm4` polygons for the
+  codes listed in `metro_cebu.csv`.
+- Simplified with Douglas-Peucker at 0.00008 degrees (about 9 m), and
+  coordinates rounded to 5 decimals.
+- Edges are therefore approximate, and neighbouring barangays may not meet
+  exactly.
 
 `aliases.csv` (columns `code`, `alias`) is not part of the source. It was added
 for this project and lists common alternative spellings and short forms.

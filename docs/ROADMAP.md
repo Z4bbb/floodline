@@ -81,6 +81,16 @@ Done when a report can go from paste to map.
 
 Done when results are in the README. Tag `v1.0`.
 
+## Before v1.0
+
+### M8.5: Operations console (`m85-console`)
+- [x] `feat: add API and web map with real barangay shapes`
+- [x] `feat: review actions and live demo mode in the web app`
+- [ ] `feat: add flood hazard, facility and rainfall layers`
+- [ ] `refactor: remove the Streamlit screen`
+
+Done when the demo can be presented from the web app. `v1.0` is tagged after this.
+
 ## Added features (after v1.0)
 
 ### M9: Mobile app (`m9-mobile`)
