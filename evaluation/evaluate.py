@@ -1,15 +1,24 @@
 """Score the keyword baseline and the model approach on labelled reports.
 
     python evaluation/evaluate.py DATASET [DATASET ...]
-        [--approach baseline|model|graph|both] [--save-replies PATH | --replay PATH]
+        [--approach baseline|model|graph|match|both]
+        [--save-replies PATH | --replay PATH]
+        [--save-compare-replies PATH | --replay-compare PATH]
 
 graph is the model approach run through the LangGraph pipeline. both means
-baseline and model.
+baseline and model. match runs the reports in the order given through the graph,
+with each one checked against the earlier ones, and scores location and
+duplicates.
 
 Saved replies are JSON Lines, one object per report:
 {"report_id": "R001", "model": "<name>", "messages_sha256": "<hex>",
  "replies": ["<raw model reply>", ...], "error": "<class name, if it failed>"}
 Replaying them needs no network and no API key.
+
+Saved compare replies (match only) use the same object, but one line per compare
+call, in call order. report_id is the later report of the pair, so it can repeat.
+replies holds that call's reply, or is empty when error is set. A retry is a second
+line. A report that made no compare call has no line.
 
 Report text is never printed, and the datasets are only read.
 """
@@ -17,16 +26,19 @@ Report text is never printed, and the datasets are only read.
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from openai import APIError
 
 from floodline.ai import (
     ChatModel,
+    DuplicateResult,
     IntakeResult,
     IntakeStatus,
     Message,
@@ -36,6 +48,7 @@ from floodline.ai import (
 )
 from floodline.ai.client import MODEL
 from floodline.graph import build_graph
+from floodline.matching import HistoryEntry, LocationResult, LocationStatus, locate
 from floodline.priority import Priority, baseline_priority, prioritize
 from floodline.schemas.report import (
     ExtractedFields,
@@ -272,9 +285,8 @@ def _parse_record(line: str) -> SavedRecord | None:
     return record if valid else None
 
 
-def load_replies(path: str) -> dict[str, SavedRecord]:
-    """Read saved replies, keyed by report id."""
-    saved: dict[str, SavedRecord] = {}
+def _read_records(path: str) -> Iterator[tuple[str, SavedRecord]]:
+    """Yield each saved record with where it was found."""
     with open(path, "rb") as file:
         for number, raw in enumerate(file, start=1):
             at = f"{path}, line {number}"
@@ -287,9 +299,24 @@ def load_replies(path: str) -> dict[str, SavedRecord]:
             record = _parse_record(line)
             if record is None:
                 raise ReplayError(f"{at}: not a saved reply record")
-            if record.report_id in saved:
-                raise ReplayError(f"{at}: repeated id {record.report_id}")
-            saved[record.report_id] = record
+            yield at, record
+
+
+def load_replies(path: str) -> dict[str, SavedRecord]:
+    """Read saved replies, keyed by report id."""
+    saved: dict[str, SavedRecord] = {}
+    for at, record in _read_records(path):
+        if record.report_id in saved:
+            raise ReplayError(f"{at}: repeated id {record.report_id}")
+        saved[record.report_id] = record
+    return saved
+
+
+def load_compare_replies(path: str) -> dict[str, list[SavedRecord]]:
+    """Read saved compare replies: each report id's calls, in order."""
+    saved: dict[str, list[SavedRecord]] = {}
+    for _, record in _read_records(path):
+        saved.setdefault(record.report_id, []).append(record)
     return saved
 
 
@@ -438,11 +465,242 @@ def run_replay(
     return outcomes
 
 
+# Location and duplicates
+
+
+class LiveCompare:
+    """Compare models that call model and save each call if there is a file."""
+
+    def __init__(self, model: ChatModel, save=None) -> None:
+        self._model = model
+        self._save = save
+
+    def model_for(self, report_id: str) -> ChatModel:
+        if self._save is None:
+            return self._model
+
+        def complete(messages: list[Message]) -> str:
+            record = {"report_id": report_id, "model": MODEL, "replies": []}
+            try:
+                return recording_model(self._model, record)(messages)
+            finally:
+                self._save.write(json.dumps(record) + "\n")
+                self._save.flush()
+
+        return complete
+
+    def check_used(self, report_id: str) -> None:
+        pass
+
+
+class ReplayCompare:
+    """Compare models that repeat the saved compare calls."""
+
+    def __init__(self, path: str) -> None:
+        self._saved = load_compare_replies(path)
+
+    def model_for(self, report_id: str) -> ChatModel:
+        def complete(messages: list[Message]) -> str:
+            records = self._saved.get(report_id)
+            if not records:
+                raise ReplayError(f"saved compare replies ran out for {report_id}")
+            record = records.pop(0)
+            if record.model != MODEL:
+                raise ReplayError(
+                    f"saved compare replies for {report_id} are from a different "
+                    f"model than {MODEL}"
+                )
+            replay = ReplayModel(record)
+            try:
+                reply = replay(messages)
+            except APIError:
+                replay.check_used()
+                raise
+            replay.check_used()
+            return reply
+
+        return complete
+
+    def check_used(self, report_id: str) -> None:
+        """Raise ReplayError if a saved call for this report was not replayed."""
+        if self._saved.get(report_id):
+            raise ReplayError(f"unused saved compare replies for {report_id}")
+
+
+@contextmanager
+def compare_source(
+    save_path: str | None, replay_path: str | None
+) -> Iterator[LiveCompare | ReplayCompare]:
+    """Where compare replies come from: a saved file, or DeepSeek."""
+    if replay_path:
+        yield ReplayCompare(replay_path)
+        return
+    model = deepseek_model()  # first, so a missing key leaves no empty file
+    if save_path is None:
+        yield LiveCompare(model)
+        return
+    save = open(save_path, "x", encoding="utf-8")
+    try:
+        with save:
+            yield LiveCompare(model, save)
+    except BaseException:
+        # An empty file left by a failed run would block the rerun
+        if os.path.getsize(save_path) == 0:
+            os.remove(save_path)
+        raise
+
+
+class Matcher:
+    """A Runner that builds history from the reports it has already run.
+
+    locations and duplicates have no entry for a report sent to manual review.
+    """
+
+    def __init__(self, compare: LiveCompare | ReplayCompare) -> None:
+        self._compare = compare
+        self._history: list[HistoryEntry] = []
+        self.locations: dict[str, LocationResult] = {}
+        self.duplicates: dict[str, DuplicateResult] = {}
+
+    def __call__(self, item: LabeledReport, model: ChatModel) -> Outcome:
+        report_id = item.report.id
+        graph = build_graph(
+            model, self._compare.model_for(report_id), tuple(self._history)
+        )
+        state = graph.invoke({"report": item.report})
+        self._compare.check_used(report_id)
+        if "location_result" in state:
+            location = state["location_result"]
+            duplicate = state["duplicate_result"]
+            self.locations[report_id] = location
+            self.duplicates[report_id] = duplicate
+            self._history.append(
+                HistoryEntry(
+                    report=item.report,
+                    location=location,
+                    duplicate_of=duplicate.duplicate_of,
+                )
+            )
+        return _outcome(item, state["intake_result"], state["priority_result"])
+
+
+def _expected_code(barangay: str, city: str) -> str | None:
+    """The code of an expected place, or None if the list cannot settle it."""
+    found = locate(f"{barangay}, {city}")
+    if found.status != LocationStatus.MATCHED:
+        return None
+    return found.candidates[0].code
+
+
+def format_match_report(
+    reports: Sequence[LabeledReport],
+    locations: dict[str, LocationResult],
+    duplicates: dict[str, DuplicateResult],
+) -> str:
+    """Score location and duplicates. A report in manual review has neither.
+
+    Expected null barangay is correct when the result needs confirmation. A
+    duplicate is found only if linked to the expected report; any other link is
+    wrong.
+    """
+    correct = 0
+    unresolved: list[str] = []
+    vague: list[str] = []
+    vague_missed: list[str] = []
+    flagged_known: list[str] = []
+    expected_duplicates: list[str] = []
+    missed: list[str] = []
+    wrong: list[str] = []
+    unchecked: list[str] = []
+    unconfirmed: list[str] = []
+    failed: list[str] = []
+    older: list[str] = []
+    manual: list[str] = []
+    for item in reports:
+        report_id = item.report.id
+        expected = item.expected
+        location = locations.get(report_id)
+        duplicate = duplicates.get(report_id)
+        flagged = location is not None and location.needs_confirmation
+        if location is None:
+            manual.append(report_id)
+
+        if expected.barangay is None:
+            correct += flagged
+        else:
+            code = _expected_code(expected.barangay, expected.city)
+            if code is None:
+                unresolved.append(report_id)
+            elif location is not None and not flagged:
+                correct += location.candidates[0].code == code
+            if flagged:
+                flagged_known.append(report_id)
+
+        if "vague_place" in item.tags:
+            vague.append(report_id)
+            if not flagged:
+                vague_missed.append(report_id)
+
+        linked = duplicate.duplicate_of if duplicate else None
+        if expected.duplicate_of is not None:
+            expected_duplicates.append(report_id)
+            if linked != expected.duplicate_of:
+                missed.append(report_id)
+        if linked is not None and linked != expected.duplicate_of:
+            wrong.append(report_id)
+        if duplicate is not None and not duplicate.checked:
+            unchecked.append(report_id)
+            if flagged:
+                unconfirmed.append(report_id)
+            if duplicate.unchecked:
+                failed.append(report_id)
+            if duplicate.reason == "older reports not compared":
+                older.append(report_id)
+
+    def counted(ids: Sequence[str]) -> str:
+        return f"{len(ids)}{_listed(ids)}"
+
+    found = len(expected_duplicates) - len(missed)
+    rows = [
+        ("barangay correct", _ratio(correct, len(reports))),
+        ("expected not resolved", counted(unresolved)),
+        (
+            "vague places flagged",
+            _ratio(len(vague) - len(vague_missed), len(vague))
+            + (f"  missed: {', '.join(vague_missed)}" if vague_missed else ""),
+        ),
+        ("flagged, was expected", counted(flagged_known)),
+        ("duplicates expected", counted(expected_duplicates)),
+        ("duplicates found", _ratio(found, len(expected_duplicates))),
+        ("duplicates missed", counted(missed)),
+        ("wrongly linked", counted(wrong)),
+        ("duplicates unchecked", counted(unchecked)),
+        ("  location unconfirmed", counted(unconfirmed)),
+        ("  comparison failed", counted(failed)),
+        ("  older not compared", counted(older)),
+        ("manual review", counted(manual)),
+    ]
+    return "\n".join(["== match =="] + [f"{label:<22} {value}" for label, value in rows])
+
+
+def run_match(reports: Sequence[LabeledReport], args: argparse.Namespace) -> str:
+    """Run the match approach and return its table."""
+    with compare_source(args.save_compare_replies, args.replay_compare) as compare:
+        matcher = Matcher(compare)
+        if args.replay:
+            run_replay(reports, args.replay, matcher)
+        else:
+            run_live(reports, args.save_replies, matcher)
+    return format_match_report(reports, matcher.locations, matcher.duplicates)
+
+
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Score flood report priorities.")
     parser.add_argument("datasets", nargs="+", help="labelled JSON Lines files")
     parser.add_argument(
-        "--approach", choices=("baseline", "model", "graph", "both"), default="both"
+        "--approach",
+        choices=("baseline", "model", "graph", "match", "both"),
+        default="both",
     )
     replies = parser.add_mutually_exclusive_group()
     replies.add_argument(
@@ -451,9 +709,22 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     replies.add_argument(
         "--replay", metavar="PATH", help="use saved replies instead of calling the model"
     )
+    compare = parser.add_mutually_exclusive_group()
+    compare.add_argument(
+        "--save-compare-replies",
+        metavar="PATH",
+        help="save raw compare replies to a new file (match only)",
+    )
+    compare.add_argument(
+        "--replay-compare",
+        metavar="PATH",
+        help="use saved compare replies instead of calling the model (match only)",
+    )
     args = parser.parse_args(argv)
     if args.approach == "baseline" and (args.save_replies or args.replay):
         parser.error("--save-replies and --replay need the model approach")
+    if args.approach != "match" and (args.save_compare_replies or args.replay_compare):
+        parser.error("saving or replaying compare replies needs --approach match")
     return args
 
 
@@ -471,7 +742,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             print()
             print(format_report("baseline", score_urgency(outcomes), None, seconds))
 
-        if args.approach != "baseline":
+        if args.approach == "match":
+            table = run_match(reports, args)
+            print()
+            print(table)
+        elif args.approach != "baseline":
             approach = "graph" if args.approach == "graph" else "model"
             run = run_graph if approach == "graph" else run_model
             start = time.perf_counter()

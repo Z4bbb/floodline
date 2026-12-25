@@ -1,27 +1,45 @@
 """Wire the nodes into the graph.
 
-intake -> priority, or manual_review when extraction failed.
+intake -> locate -> duplicates -> priority, or manual_review when extraction failed.
 """
+
+from collections.abc import Sequence
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from floodline.ai import ChatModel, IntakeStatus
-from floodline.graph.nodes import intake_node, manual_review_node, priority_node
+from floodline.graph.nodes import (
+    duplicates_node,
+    intake_node,
+    locate_node,
+    manual_review_node,
+    priority_node,
+)
 from floodline.graph.state import TriageState
+from floodline.matching import HistoryEntry
 
 
 def _after_intake(state: TriageState) -> IntakeStatus:
     return state["intake_result"].status
 
 
-def build_graph(model: ChatModel) -> CompiledStateGraph:
+def build_graph(
+    model: ChatModel,
+    compare_model: ChatModel | None = None,
+    history: Sequence[HistoryEntry] = (),
+) -> CompiledStateGraph:
     """Build the graph that calls model. Building it makes no model call.
+
+    compare_model checks for duplicates among the earlier reports in history.
+    Without it, shortlisted candidates are left unchecked.
 
     Run it with build_graph(model).invoke({"report": report}).
     """
     builder = StateGraph(TriageState)
     builder.add_node("intake", intake_node(model))
+    builder.add_node("locate", locate_node)
+    builder.add_node("duplicates", duplicates_node(compare_model, history))
     builder.add_node("priority", priority_node)
     builder.add_node("manual_review", manual_review_node)
 
@@ -30,10 +48,12 @@ def build_graph(model: ChatModel) -> CompiledStateGraph:
         "intake",
         _after_intake,
         {
-            IntakeStatus.EXTRACTED: "priority",
+            IntakeStatus.EXTRACTED: "locate",
             IntakeStatus.MANUAL_REVIEW: "manual_review",
         },
     )
+    builder.add_edge("locate", "duplicates")
+    builder.add_edge("duplicates", "priority")
     builder.add_edge("priority", END)
     builder.add_edge("manual_review", END)
     return builder.compile()
