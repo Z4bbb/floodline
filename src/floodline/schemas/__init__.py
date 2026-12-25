@@ -1,5 +1,6 @@
 """Shared Pydantic schemas."""
 
+from floodline.schemas.decision import Action, Decision
 from floodline.schemas.report import (
     ExpectedAnswer,
     ExtractedFields,
@@ -14,6 +15,8 @@ from floodline.schemas.report import (
 )
 
 __all__ = [
+    "Action",
+    "Decision",
     "ExpectedAnswer",
     "ExtractedFields",
     "Hazard",

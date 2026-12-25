@@ -31,3 +31,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** graph state, intake, priority and manual review nodes, routing, graph diagram and tests (933 passed). Replaying the saved M3 replies through the graph gives the same scores. Tagged `m4-graph`.
 - **Next:** M5 barangay and duplicate matching.
 - **Problems:** none blocking. LangSmith tracing would upload report text if its variables were set; it must be disabled in code before any real text enters the graph.
+
+## 2026-12-25: M5 barangay and duplicate matching
+
+- **Done:** Metro Cebu barangay list from OCHA/HDX, place matching with confirmation flags, duplicate shortlist and model comparison, and tests (1398 passed). On the 30 development reports: barangay correct 29/30, vague places flagged 5/5, duplicates found 4/4 with none wrongly linked. Tagged `m5-matching`.
+- **Next:** M6 human approval.
+- **Problems:** review found vague places that matched a barangay with no flag; fixed before the live run. The model was only given pairs that really were duplicates, so M8 needs non-duplicate pairs from the same barangay. A landmark named after a barangay can still match. The source file has no coordinates, which M7's map needs.
