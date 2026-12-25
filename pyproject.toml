@@ -9,8 +9,11 @@ description = "Prototype that turns flood reports into a ranked queue for a huma
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "folium>=1,<2",
+    "streamlit>=1.69,<2",
     "langgraph>=1.0,<2",
     "langgraph-checkpoint-sqlite>=3,<4",
+    "langsmith",
     "openai>=3.0,<4",
     "pydantic>=2.0,<3",
     "python-dotenv>=1.0,<2",

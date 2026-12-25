@@ -24,7 +24,7 @@ AI reads the message and helps with ambiguous places and duplicates. Code handle
 
 ## Status
 
-Project setup. The triage features are not built yet. See the [roadmap](docs/ROADMAP.md).
+The triage workflow and a local dashboard are built. See the [roadmap](docs/ROADMAP.md).
 
 ## Setup
 
@@ -39,3 +39,16 @@ Copy-Item .env.example .env
 ```
 
 Then add your DeepSeek API key to `.env`. Never commit that file.
+
+## Run the dashboard
+
+From the repo root, in PowerShell:
+
+```powershell
+# Optional: fill an empty database with 30 fictional reports, without calling DeepSeek
+.\.venv\Scripts\python.exe evaluation\seed_demo.py
+
+.\.venv\Scripts\python.exe -m streamlit run src\floodline\ui\app.py
+```
+
+The dashboard listens on `localhost` only and has no login. Submitting or retrying a report calls DeepSeek. The map needs internet access.

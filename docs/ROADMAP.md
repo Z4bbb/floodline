@@ -66,10 +66,10 @@ Done when vague places are flagged and nothing is auto-deleted.
 Done when a pending report survives a restart.
 
 ### M7: Dashboard (`m7-dashboard`)
-- [ ] `feat: show ranked queue`
-- [ ] `feat: add approval controls`
-- [ ] `feat: add map of barangays`
-- [ ] `feat: show reasons and processing steps`
+- [x] `feat: show ranked queue`
+- [x] `feat: add approval controls`
+- [x] `feat: add map of barangays`
+- [x] `feat: show reasons and processing steps`
 
 Done when a report can go from paste to map.
 
