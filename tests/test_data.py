@@ -1,9 +1,10 @@
-"""Checks on the development reports in data/reports (M1)."""
+"""Checks on the development reports in data/reports (M1, M8)."""
 
 from pathlib import Path
 
 import pytest
 
+from evaluation.check_dataset import check_dataset
 from floodline.schemas.report import (
     Hazard,
     Need,
@@ -106,3 +107,40 @@ def test_expected_urgency_follows_the_rules(reports):
         if level != item.expected.urgency:
             wrong[item.report.id] = (item.expected.urgency.value, level.value)
     assert wrong == {}, "id: (labeled, by the rules)"
+
+
+# All three development files, dev_03 included (M8)
+
+ALL_FILES = [*FILES, FOLDER / "dev_03.jsonl"]
+
+
+@pytest.fixture(scope="module")
+def all_reports():
+    return load_labeled_reports(*ALL_FILES)
+
+
+def test_all_development_reports_load(all_reports):
+    assert [item.report.id for item in all_reports] == number_range(1, 100)
+
+
+def test_dev_03_holds_its_ids(all_reports):
+    assert [item.report.id for item in all_reports[30:]] == number_range(31, 100)
+    lines = ALL_FILES[2].read_text("utf-8").splitlines()
+    assert sum(bool(line.strip()) for line in lines) == 70
+
+
+def test_all_reports_are_in_time_order_and_follow_the_rules(all_reports):
+    test_received_at_is_increasing(all_reports)
+    test_place_text_is_part_of_the_report_text(all_reports)
+    test_expected_urgency_follows_the_rules(all_reports)
+
+
+def test_no_report_text_is_repeated(all_reports):
+    texts = [" ".join(item.report.text.casefold().split()) for item in all_reports]
+    assert len(set(texts)) == len(texts)
+
+
+def test_all_development_reports_pass_the_dataset_check():
+    result = check_dataset(ALL_FILES)
+    assert result.errors == []
+    assert result.total == 100

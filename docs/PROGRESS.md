@@ -43,3 +43,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** decision schema, SQLite storage, approval interrupt, resume on approve, edit or reject, and tests including a restart across two processes (1537 passed). Tagged `m6-approval`.
 - **Next:** M7 dashboard and map.
 - **Problems:** review found that a crash during processing could leave a report out of the queue, plus gaps in duplicate links and in saving decisions; fixed before committing. Two reports submitted at the same moment are not compared (fix before M9). The dashboard should show unprocessed reports prominently.
+
+## 2026-12-25: M7 dashboard
+
+- **Done:** barangay centres, Streamlit dashboard (ranked queue, approve, edit and reject, map, reasons and steps, paste box), demo data script and tracing off in the review service (1672 passed). Tagged `m7-dashboard`.
+- **Next:** M8 evaluation and release.
+- **Problems:** review found that the map's scripts could reach the app and that a repeated report text could be lost; fixed before committing. Still open: a failed model request goes to manual review and can't be retried; the demo script is not all-or-nothing; two reports submitted at the same moment are not compared (fix before M9).
