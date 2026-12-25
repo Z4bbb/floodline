@@ -58,10 +58,10 @@ Done when results match M3 on the same inputs (use saved model replies).
 Done when vague places are flagged and nothing is auto-deleted.
 
 ### M6: Human approval (`m6-approval`)
-- [ ] `feat: store reports and decisions in SQLite`
-- [ ] `feat: pause for approval with interrupt`
-- [ ] `feat: resume on approve, edit or reject`
-- [ ] `test: resume after restart`
+- [x] `feat: store reports and decisions in SQLite`
+- [x] `feat: pause for approval with interrupt`
+- [x] `feat: resume on approve, edit or reject`
+- [x] `test: resume after restart`
 
 Done when a pending report survives a restart.
 

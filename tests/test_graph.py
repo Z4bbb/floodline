@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx2
 import openai
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
 from evaluation import evaluate
 from evaluation.evaluate import ReplayError, ReplayModel, SavedRecord, hash_messages
@@ -35,6 +36,8 @@ ERROR_MARKER = "ERRORMARKER"
 FORMAT_REASON = "model reply did not match the required format"
 MANUAL_REVIEW_KEYS = {"report", "intake_result", "priority_result", "raw_replies"}
 STATE_KEYS = MANUAL_REVIEW_KEYS | {"location_result", "duplicate_result"}
+# decision is only filled in by a graph with a checkpointer
+ALL_STATE_KEYS = STATE_KEYS | {"decision"}
 
 FIELDS = {
     "place_text": "Sample Street",
@@ -233,7 +236,7 @@ def test_state_keys_and_model_stays_out_of_state():
     assert set(updates[1]["locate"]) == {"location_result"}
     assert set(updates[2]["duplicates"]) == {"duplicate_result"}
     assert set(updates[3]["priority"]) == {"priority_result"}
-    assert set(TriageState.__annotations__) == STATE_KEYS
+    assert set(TriageState.__annotations__) == ALL_STATE_KEYS
     for name in ("model", "compare_model", "history"):
         assert name not in graph.channels
 
@@ -320,8 +323,23 @@ def first_column(heading):
     return names
 
 
-def test_compiled_graph_matches_the_diagram():
+def documented_graph():
+    """The full graph, with the approval node that needs a checkpointer."""
+    return build_graph(FakeModel(), checkpointer=InMemorySaver()).get_graph()
+
+
+def test_graph_without_a_checkpointer_is_the_diagram_without_approval():
     drawn = build_graph(FakeModel()).get_graph()
+    expected = set()
+    for source, target, _ in documented_edges():
+        if source != "approval":
+            expected.add((source, "__end__" if target == "approval" else target))
+    assert {(edge.source, edge.target) for edge in drawn.edges} == expected
+    assert "approval" not in drawn.nodes
+
+
+def test_compiled_graph_matches_the_diagram():
+    drawn = documented_graph()
     documented = documented_edges()
 
     assert set(drawn.nodes) == {name for edge in documented for name in edge[:2]}
@@ -340,9 +358,9 @@ def test_compiled_graph_matches_the_diagram():
 
 
 def test_documented_nodes_and_state_match_the_code():
-    nodes = set(build_graph(FakeModel()).get_graph().nodes) - {"__start__", "__end__"}
+    nodes = set(documented_graph().nodes) - {"__start__", "__end__"}
     assert set(first_column("Node")) == nodes
-    assert set(first_column("Key")) == STATE_KEYS
+    assert set(first_column("Key")) == ALL_STATE_KEYS
 
 
 # Replay of the saved M3 run
