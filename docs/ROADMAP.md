@@ -75,7 +75,7 @@ Done when a report can go from paste to map.
 
 ### M8: Evaluation and release (`m8-release`)
 - [ ] `test: expand to 150 reports with a held-out set`
-- [ ] `feat: report missed urgent cases, field accuracy, matching, time and cost`
+- [x] `feat: report missed urgent cases, field accuracy, matching, time and cost`
 - [ ] `docs: add results and failure analysis`
 - [ ] `docs: add setup steps and demo link`
 

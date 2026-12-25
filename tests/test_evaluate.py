@@ -70,6 +70,12 @@ def offline(monkeypatch):
     monkeypatch.setattr(evaluate, "deepseek_model", forbidden)
 
 
+@pytest.fixture(autouse=True)
+def temporary_datasets_count_as_inside(monkeypatch, tmp_path):
+    """Else they would force --summary. That rule is tested in test_evaluate_full."""
+    monkeypatch.setattr(evaluate, "ROOT", Path(tmp_path.anchor))
+
+
 class FakeDeepSeek:
     """Stands in for deepseek_model. Returns or raises the queued outcomes."""
 
