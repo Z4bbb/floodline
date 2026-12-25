@@ -1,0 +1,14 @@
+"""AI intake for flood reports."""
+
+from floodline.ai.client import ChatModel, Message, MissingAPIKeyError, deepseek_model
+from floodline.ai.intake import IntakeResult, IntakeStatus, run_intake
+
+__all__ = [
+    "ChatModel",
+    "IntakeResult",
+    "IntakeStatus",
+    "Message",
+    "MissingAPIKeyError",
+    "deepseek_model",
+    "run_intake",
+]
