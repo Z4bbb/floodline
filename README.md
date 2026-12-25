@@ -26,6 +26,19 @@ AI reads the message and helps with ambiguous places and duplicates. Code handle
 
 The triage workflow and a local dashboard are built. See the [roadmap](docs/ROADMAP.md).
 
+## Results
+
+On 100 fictional development reports (2026-12-25, `deepseek-flash`):
+
+| Measure | Keyword baseline | Model and rules |
+|---|---|---|
+| Urgent reports ranked too low | 28 of 71 | 1 of 71 |
+| Exact urgency | 63/100 | 96/100 |
+
+Model and rules also got the barangay right in 91/100, found 10 of 11 duplicates with none wrongly linked, and cost under US$0.02 per 100 reports.
+
+These reports were written by the same AI assistant that helped build the project, so the numbers are probably optimistic. A held-out set written by the owner is not scored yet. See [results and failure analysis](docs/results.md).
+
 ## Setup
 
 Requires Python 3.12 or newer. In Windows PowerShell:
