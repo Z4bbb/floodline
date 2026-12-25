@@ -64,6 +64,10 @@ class DuplicateResult:
     reason: str | None = None
     unchecked: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        # A graph checkpoint gives the tuple back as a list
+        object.__setattr__(self, "unchecked", tuple(self.unchecked))
+
 
 def build_compare_messages(earlier_text: str, later_text: str) -> list[Message]:
     """Build the chat messages, with both report texts JSON-encoded as data."""

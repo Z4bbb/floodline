@@ -1,6 +1,6 @@
 # Triage graph
 
-The workflow in `src/floodline/graph/`, as built up to M5.
+The workflow in `src/floodline/graph/`, as built up to M6.
 
 ```mermaid
 graph TD;
@@ -9,8 +9,9 @@ graph TD;
     intake -. manual review .-> manual_review
     locate --> duplicates
     duplicates --> priority
-    priority --> finish([end])
-    manual_review --> finish
+    priority --> approval
+    manual_review --> approval
+    approval --> finish([end])
 ```
 
 | Node | What it does | Decided by |
@@ -20,8 +21,11 @@ graph TD;
 | `duplicates` | Compares earlier reports from the same barangay and links a possible duplicate | Code shortlists, model compares |
 | `priority` | Sets the urgency level and reasons | Code rules |
 | `manual_review` | Keeps the report and the failure reason, with no priority | Code |
+| `approval` | Pauses until a coordinator approves, edits or rejects | Person |
 
-A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The queue and approval step that will show both to a coordinator come in M6 and M7.
+A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The dashboard that will show both to a coordinator comes in M7.
+
+The `approval` node exists only when the graph has a checkpointer. Evaluation builds it without one, so its runs end after `priority` or `manual_review`.
 
 ## State
 
@@ -33,8 +37,15 @@ A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in
 | `duplicate_result` | Linked report id, if any, and whether the check completed |
 | `priority_result` | Level and reasons, empty for manual review |
 | `raw_replies` | The model's intake reply strings, for comparing runs |
+| `decision` | The coordinator's decision |
 
 The models and the earlier reports are passed in when the graph is built, so they are never part of the state.
+
+## Approval and storage
+
+`graph/review.py` offers `submit`, `retry`, `pending` and `decide`. A report is stored before the model runs, so a failed or interrupted run still leaves it pending; `retry` runs it again. A paused report is checkpointed under its report id in the same SQLite file that stores reports and decisions, so it survives a restart. Only the project's own types can be loaded from a checkpoint.
+
+A decision never overwrites the AI and rule results. Rejected reports are kept.
 
 ## Tracing
 
