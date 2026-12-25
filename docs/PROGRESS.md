@@ -19,3 +19,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** DeepSeek client, field extraction as JSON, one retry, then manual review, and tests with fake replies (398 passed). Tagged `m2-intake`.
 - **Next:** M3 priority rules and keyword baseline.
 - **Problems:** testing and review found malformed server replies that could crash intake, repeated JSON keys that could lower urgency, and a prompt that borrowed from the test reports; all fixed before committing. One real call on report R001 matched all five expected fields; accuracy on the rest is not measured yet.
+
+## 2026-12-25: M3 priority and baseline
+
+- **Done:** priority rules with reasons, keyword baseline, evaluation script with saved replies, and tests (881 passed). On the 30 development reports, urgent reports ranked too low: baseline 5 of 22, model and rules 0 of 22. Exact urgency: 23/30 and 29/30. Replies are in `evaluation/results/m3_replies.jsonl`. Tagged `m3-priority`.
+- **Next:** M4 graph orchestration.
+- **Problems:** review found that urgent reports in manual review were hidden from the headline measure; fixed before the run. The scores are on development reports that were written alongside the rules and prompt, so they are probably optimistic.
