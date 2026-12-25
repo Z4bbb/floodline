@@ -12,6 +12,7 @@ Send `instructions_version=0.0.7` on Notion calls. If you can't access Notion, s
 
 ## How to work
 
+- Work directly on `main`. This is a solo project: no branches or pull requests.
 - Work only on the milestone the user names, one task at a time.
 - Show a plan and wait for the user's OK before changing anything.
 - Commit and push at each significant change: group tiny related edits, but don't save up a whole milestone.
@@ -21,7 +22,7 @@ Send `instructions_version=0.0.7` on Notion calls. If you can't access Notion, s
 ## Tracking
 
 - Tick finished tasks in `docs/ROADMAP.md` in the same commit as the work.
-- When a milestone is merged, tick it on the Notion plan page and add a dated line under Progress log: what was done, what's next, any problems. Change nothing else in Notion.
+- When a milestone is finished and pushed to `main`, tick it on the Notion plan page and add a dated line under Progress log: what was done, what's next, any problems. Change nothing else in Notion.
 
 ## Safety
 

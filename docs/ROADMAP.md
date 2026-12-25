@@ -2,13 +2,13 @@
 
 A prototype that turns flood reports in Cebuano, Tagalog or English into a ranked queue for a human coordinator. Not an emergency service.
 
-**How to work:** one branch per milestone, commit and push at each significant change (group tiny edits, but not a whole milestone). Merge to `main` through a pull request when the "Done when" line is true, then tag.
+**How to work:** work directly on `main`, no branches or pull requests. Commit and push at each significant change (group tiny edits, but not a whole milestone). A milestone is finished when its "Done when" line is true, then tag. Names in brackets, like `m1-data`, are just milestone labels.
 
 ## Core (v1.0)
 
 ### M0: Project setup (`m0-setup`)
-- [ ] `chore: add gitignore and env example` (ignore `.env`, databases and uploads before anything else)
-- [ ] `chore: add Python project and dependencies`
+- [x] `chore: add gitignore and env example` (ignore `.env`, databases and uploads before anything else)
+- [x] `chore: add Python project and dependencies`
 - [x] `docs: add README with goal and limits`
 - [x] `docs: add roadmap`
 
