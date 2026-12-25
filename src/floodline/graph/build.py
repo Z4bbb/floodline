@@ -1,15 +1,18 @@
 """Wire the nodes into the graph.
 
 intake -> locate -> duplicates -> priority, or manual_review when extraction failed.
+With a checkpointer, both paths then pause at approval.
 """
 
 from collections.abc import Sequence
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from floodline.ai import ChatModel, IntakeStatus
 from floodline.graph.nodes import (
+    approval_node,
     duplicates_node,
     intake_node,
     locate_node,
@@ -28,6 +31,7 @@ def build_graph(
     model: ChatModel,
     compare_model: ChatModel | None = None,
     history: Sequence[HistoryEntry] = (),
+    checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """Build the graph that calls model. Building it makes no model call.
 
@@ -35,6 +39,9 @@ def build_graph(
     Without it, shortlisted candidates are left unchecked.
 
     Run it with build_graph(model).invoke({"report": report}).
+
+    With a checkpointer the graph also has the approval node, which interrupts for
+    the coordinator's decision. Such a graph needs a thread_id to run.
     """
     builder = StateGraph(TriageState)
     builder.add_node("intake", intake_node(model))
@@ -54,6 +61,11 @@ def build_graph(
     )
     builder.add_edge("locate", "duplicates")
     builder.add_edge("duplicates", "priority")
-    builder.add_edge("priority", END)
-    builder.add_edge("manual_review", END)
-    return builder.compile()
+    last = END
+    if checkpointer is not None:
+        builder.add_node("approval", approval_node)
+        builder.add_edge("approval", END)
+        last = "approval"
+    builder.add_edge("priority", last)
+    builder.add_edge("manual_review", last)
+    return builder.compile(checkpointer=checkpointer)

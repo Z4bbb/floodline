@@ -3,10 +3,13 @@
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 
+from langgraph.types import interrupt
+
 from floodline.ai import ChatModel, Message, find_duplicate, run_intake
 from floodline.graph.state import TriageState
 from floodline.matching import HistoryEntry, locate, shortlist
 from floodline.priority import prioritize
+from floodline.schemas.decision import Decision
 
 
 def intake_node(model: ChatModel) -> Callable[[TriageState], dict]:
@@ -38,7 +41,9 @@ def duplicates_node(
 
     def duplicates(state: TriageState) -> dict:
         report = state["report"]
-        shortlisted = shortlist(report, state["location_result"], history)
+        # A report already linked to this one would make it a duplicate of itself
+        others = [entry for entry in history if entry.duplicate_of != report.id]
+        shortlisted = shortlist(report, state["location_result"], others)
         result = find_duplicate(report.text, shortlisted.candidates, model)
         # Without a match, reports left out of the shortlist could still be one
         if not shortlisted.complete and result.duplicate_of is None:
@@ -56,3 +61,17 @@ def priority_node(state: TriageState) -> dict:
 def manual_review_node(state: TriageState) -> dict:
     """Leave the report unranked. intake_result already has its id and the reason."""
     return {"priority_result": None}
+
+
+def approval_node(state: TriageState) -> dict:
+    """Pause until the coordinator decides.
+
+    This node runs again from its start on resume, so it must have no side effects.
+    """
+    value = interrupt(
+        {
+            "report_id": state["report"].id,
+            "manual_review": state["priority_result"] is None,
+        }
+    )
+    return {"decision": Decision.model_validate(value)}
