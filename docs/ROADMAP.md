@@ -15,10 +15,10 @@ A prototype that turns flood reports in Cebuano, Tagalog or English into a ranke
 Done when a fresh clone installs and no secret is tracked.
 
 ### M1: Test data (`m1-data`)
-- [ ] `feat: define report schema`
-- [ ] `docs: write urgency rules`
-- [ ] `test: add first 10 fictional reports with answers`
-- [ ] `test: add 20 more, including duplicates, pranks and vague places`
+- [x] `feat: define report schema`
+- [x] `docs: write urgency rules`
+- [x] `test: add first 10 fictional reports with answers`
+- [x] `test: add 20 more, including duplicates, pranks and vague places`
 
 Done when 30 reports load and match the schema.
 
