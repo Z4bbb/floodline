@@ -32,10 +32,10 @@ Done when 30 reports load and match the schema.
 Done when a bad model reply goes to manual review.
 
 ### M3: Priority and baseline (`m3-priority`)
-- [ ] `feat: add priority rules with reasons`
-- [ ] `test: cover priority rules`
-- [ ] `feat: add keyword baseline`
-- [ ] `feat: add evaluation script`
+- [x] `feat: add priority rules with reasons`
+- [x] `test: cover priority rules`
+- [x] `feat: add keyword baseline`
+- [x] `feat: add evaluation script`
 
 Done when both approaches are scored on the 30 reports.
 
