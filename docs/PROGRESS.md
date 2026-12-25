@@ -18,4 +18,4 @@ One dated entry per finished milestone: what was done, what is next, any problem
 
 - **Done:** DeepSeek client, field extraction as JSON, one retry, then manual review, and tests with fake replies (398 passed). Tagged `m2-intake`.
 - **Next:** M3 priority rules and keyword baseline.
-- **Problems:** testing and review found malformed server replies that could crash intake, repeated JSON keys that could lower urgency, and a prompt that borrowed from the test reports; all fixed before committing. Extraction has not been tried against the real model.
+- **Problems:** testing and review found malformed server replies that could crash intake, repeated JSON keys that could lower urgency, and a prompt that borrowed from the test reports; all fixed before committing. One real call on report R001 matched all five expected fields; accuracy on the rest is not measured yet.
