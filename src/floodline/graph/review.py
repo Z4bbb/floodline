@@ -2,9 +2,15 @@
 
 The graph's checkpoints and the Store share one SQLite file. The Store is the source
 of truth and is what the queue reads. A checkpoint only holds a paused graph.
+
+LangSmith tracing is turned off for every graph run made here, because the state
+holds report text.
 """
 
+import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
 from typing import Self
@@ -13,6 +19,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
+from langsmith import tracing_context
 
 from floodline.ai import (
     ChatModel,
@@ -69,6 +76,16 @@ def _no_model(messages: list[Message]) -> str:
     raise RuntimeError("this ReviewService has no model")
 
 
+@contextmanager
+def _untraced() -> Iterator[None]:
+    """Run a graph with tracing off, whatever the environment or .env says."""
+    # With tracing off, langchain raises an error if either of these old ones is set
+    for name in ("LANGCHAIN_TRACING", "LANGCHAIN_HANDLER"):
+        os.environ.pop(name, None)
+    with tracing_context(enabled=False):
+        yield
+
+
 class ReviewService:
     """The review workflow on one database file. Use it in a with block, or close it.
 
@@ -119,7 +136,8 @@ class ReviewService:
             raise ValueError("submit needs a model")
         self._store.claim(report)
         graph = self._graph(self._store.history())
-        state = graph.invoke({"report": report}, _config(report.id))
+        with _untraced():
+            state = graph.invoke({"report": report}, _config(report.id))
         return self._save(report.id, state)
 
     def retry(self, report_id: str) -> Record:
@@ -145,7 +163,8 @@ class ReviewService:
             if self._model is None:
                 raise ValueError("retry needs a model to run the graph again")
             self._saver.delete_thread(report_id)
-            state = graph.invoke({"report": record.report}, config)
+            with _untraced():
+                state = graph.invoke({"report": record.report}, config)
         return self._save(report_id, state)
 
     def _save(self, report_id: str, state: dict) -> Record:
@@ -174,7 +193,8 @@ class ReviewService:
         config = _config(report_id)
         # Resuming any other unfinished graph would run nodes that need a model
         if graph.get_state(config).next == ("approval",):
-            graph.invoke(Command(resume=decision.model_dump(mode="json")), config)
+            with _untraced():
+                graph.invoke(Command(resume=decision.model_dump(mode="json")), config)
         self._store.record_decision(report_id, decision)
         return self._store.get(report_id)
 

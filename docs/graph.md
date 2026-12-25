@@ -1,6 +1,6 @@
 # Triage graph
 
-The workflow in `src/floodline/graph/`, as built up to M6.
+The workflow in `src/floodline/graph/`, as built up to M7.
 
 ```mermaid
 graph TD;
@@ -23,7 +23,7 @@ graph TD;
 | `manual_review` | Keeps the report and the failure reason, with no priority | Code |
 | `approval` | Pauses until a coordinator approves, edits or rejects | Person |
 
-A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The dashboard that will show both to a coordinator comes in M7.
+A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The dashboard in `src/floodline/ui/` shows both to a coordinator.
 
 The `approval` node exists only when the graph has a checkpointer. Evaluation builds it without one, so its runs end after `priority` or `manual_review`.
 
@@ -49,4 +49,4 @@ A decision never overwrites the AI and rule results. Rejected reports are kept.
 
 ## Tracing
 
-LangSmith tracing variables in the shell or `.env` would upload the state, including report text. Keep them unset. Tracing must be disabled in code before any non-fictional text enters the graph (M9 form, M11 SMS).
+`ReviewService` turns LangSmith tracing off for every graph run, whatever the environment or `.env` says, so report text is not uploaded. Graphs built directly with `build_graph`, as `evaluation/evaluate.py` does, are not covered: run those only on fictional data, with the tracing variables unset. Any code that runs the graph on real text must go through `ReviewService`.
