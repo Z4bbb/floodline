@@ -90,6 +90,10 @@ R078 and R079 report the same emergency in Tingub. Both places were flagged, so 
 - **`vulnerable`:** "cannot walk" or "bedridden" was often read as elderly without adding `disabled`.
 - **`people`:** a few single-person or joke messages got a count where none was expected, or the reverse, and one group was counted as 7 instead of 6.
 
+## Spot check of other kinds of posts
+
+On 2026-12-25, 12 invented social-style posts were run through the model, location matching and rules, once each. A news item about people trapped on rooftops was ranked `critical`; an old memory of a flood, a sympathy post and a complaint about drainage were ranked `medium`. The development set does not cover such posts, and this check is not part of the figures above.
+
 ## Limits
 
 - Only 16 comparisons ran: 10 true duplicates and 6 different incidents. Zero wrong links on 6 cases is weak evidence.

@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Siren, TriangleAlert, X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 
-export interface Toast {
+interface Toast {
   key: number
   level: 'success' | 'warning' | 'error' | 'critical'
   message: string

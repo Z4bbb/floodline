@@ -12,20 +12,19 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from langsmith import Client
 from langsmith import utils as langsmith_utils
-from streamlit import config
-from streamlit.testing.v1 import AppTest
 
 from evaluation import evaluate, seed_demo
 from floodline.ai import client
+from floodline.api import create_app
 from floodline.graph import ReviewService
 from floodline.graph import nodes as graph_nodes
 from floodline.matching import load_barangays, load_centres
 from floodline.schemas import Action, Decision, Report
 from floodline.schemas.report import load_labeled_reports
 from floodline.storage import Store
-from floodline.ui import model_factory
 
 ROOT = Path(__file__).resolve().parents[1]
 LINKS = {"R011": "R001", "R019": "R002", "R023": "R003", "R027": "R008"}
@@ -47,14 +46,8 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(client, "load_dotenv", lambda *a, **k: None)
     monkeypatch.setattr(client, "OpenAI", forbidden)
     monkeypatch.setattr(evaluate, "deepseek_model", forbidden)
-    monkeypatch.setattr(model_factory, "make_model", forbidden)
     monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setenv("FLOODLINE_DB", str(tmp_path / "demo.db"))
-    # The dashboard refuses to run on any other address
-    before = config.get_option("server.address")
-    config.set_option("server.address", "localhost")
-    yield
-    config.set_option("server.address", before)
 
 
 @pytest.fixture
@@ -90,20 +83,28 @@ def test_seed_fills_an_empty_database(db):
     }
 
 
-def test_the_seeded_reports_can_be_decided_and_shown(db):
+def test_the_seeded_reports_can_be_decided_and_shown(db, tmp_path):
     seed_demo.seed_demo(db)
-    app = str(ROOT / "src" / "floodline" / "ui" / "app.py")
-    at = AppTest.from_file(app, default_timeout=60)
-    at.run()
-    assert not at.exception
-    assert len(at.tabs[0].get("expander")) == 30
-    assert len(at.get("iframe")) == 1
-    page = at.get("iframe")[0].proto.srcdoc
-    assert not [i.report.id for i in items() if i.report.text in page]
-    ready = next(r for r in Store(db).records() if r.priority is not None)
-    at.button(key=f"approve_{ready.report.id}").click().run()
-    assert not at.exception
-    assert Store(db).get(ready.report.id).decision.action == Action.APPROVE
+
+    def no_model():
+        raise AssertionError("reading or deciding built a model")
+
+    app = create_app(db, tmp_path / "no-web", no_model)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as api:
+        body = api.get("/api/reports").json()
+        shown = body["reports"]
+        assert sorted(i["id"] for i in shown) == [f"R{n:03d}" for n in range(1, 31)]
+        assert {i["id"]: i["text"] for i in shown} == {
+            i.report.id: i.report.text for i in items()
+        }
+        assert any(i["barangay"] and i["barangay"]["lat"] for i in shown)
+        ready = next(i["id"] for i in shown if i["urgency"] is not None)
+        response = api.post(
+            f"/api/reports/{ready}/decision",
+            json={"dataset": body["dataset"], "action": "approve"},
+        )
+        assert response.status_code == 200, response.text
+    assert Store(db).get(ready).decision.action == Action.APPROVE
 
 
 def test_seed_refuses_a_database_with_reports(db):
@@ -353,4 +354,41 @@ def test_every_graph_run_is_untraced(db, monkeypatch, tracing_on):
     assert [kind for kind, _ in seen].count("model") == 2
     assert [kind for kind, _ in seen].count("approval") == 3
     assert not any(enabled for _, enabled in seen)
+    assert leaks == []
+
+
+def test_every_run_through_the_api_is_untraced(db, tmp_path, tracing_on):
+    """The API runs the graph in worker threads."""
+    _, leaks = tracing_on
+    seen = []
+
+    def model(messages):
+        seen.append(langsmith_utils.tracing_is_enabled())
+        if "same_incident" in messages[0]["content"]:
+            return json.dumps({"same_incident": False})
+        return json.dumps(
+            {
+                "place_text": "Lahug",
+                "people": 1,
+                "vulnerable": [],
+                "hazard": "flood",
+                "need": "rescue",
+            }
+        )
+
+    Store(db).claim(
+        Report(id="R001", received_at="2026-01-01T08:00:00+08:00", text="Fictional.")
+    )
+    app = create_app(db, tmp_path / "no-web", lambda: model)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as api:
+        dataset = api.get("/api/reports").json()["dataset"]
+        for path, body in (
+            ("/api/reports", {"text": "Fictional: help at Lahug."}),
+            ("/api/reports/R001/retry", {}),
+            ("/api/reports/R001/decision", {"action": "approve"}),
+        ):
+            response = api.post(path, json={**body, "dataset": dataset})
+            assert response.json()["level"] == "success", response.text
+
+    assert seen and not any(seen)
     assert leaks == []

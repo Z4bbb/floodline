@@ -10,10 +10,8 @@ const SEGMENTS: { id: Segment; label: string }[] = [
   { id: 'decided', label: 'Decided' },
 ]
 
-export function focusCard(id: string): boolean {
-  const card = document.querySelector<HTMLElement>(`[data-report-id="${CSS.escape(id)}"]`)
-  card?.focus()
-  return card !== null
+export function focusCard(id: string): void {
+  document.querySelector<HTMLElement>(`[data-report-id="${CSS.escape(id)}"]`)?.focus()
 }
 
 export interface Chip {

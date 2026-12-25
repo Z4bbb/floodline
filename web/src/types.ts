@@ -10,7 +10,7 @@ export interface Place {
   city: string
 }
 
-export interface Decision {
+interface Decision {
   action: 'approve' | 'edit' | 'reject'
   decided_at: string
   urgency: Urgency | null
@@ -79,7 +79,7 @@ export type Segment = 'open' | 'attention' | 'decided'
 
 export type PlaceFilter = { kind: 'barangay'; code: string } | { kind: 'unplaced' } | null
 
-/** Open reports counted for one barangay. */
+/** The reports mapped in one barangay: all but the rejected ones. */
 export interface Area {
   code: string
   name: string
@@ -87,6 +87,7 @@ export interface Area {
   lat: number | null
   lon: number | null
   total: number
+  open: number
   counts: Record<Level, number>
   highest: Level
 }

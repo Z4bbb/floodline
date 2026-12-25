@@ -7,8 +7,25 @@ import {
   type StyleSpecification,
 } from 'maplibre-gl'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { countsText, LEVEL_COLOR, LEVEL_LABEL, LEVELS } from '../format'
+import { countsText, LEVEL_COLOR, LEVEL_LABEL, LEVELS, statesText } from '../format'
+import {
+  FACILITY,
+  type Facilities,
+  type HazardShapes,
+  type LayerName,
+  type LayerToggles,
+  type Rain,
+  type Resource,
+} from '../layers'
 import type { Area, BarangayShapes, Level } from '../types'
+import { HazardLegend, LayerSwitches, RainCard } from './MapControls'
+import {
+  FACILITY_SOURCE,
+  facilityLayer,
+  HAZARD_SOURCE,
+  MIN_ZOOM,
+  useOverlays,
+} from './mapOverlays'
 import { LevelBars } from './ui'
 
 const BASEMAP = 'https://tiles.openfreemap.org/styles/positron'
@@ -54,7 +71,17 @@ export function MapView({
   onPick,
   session,
   pulse,
+  layers,
+  onToggleLayer,
+  hazard,
+  facilities,
+  rain,
 }: {
+  layers: LayerToggles
+  onToggleLayer: (name: LayerName) => void
+  hazard: Resource<HazardShapes>
+  facilities: Resource<Facilities>
+  rain: Resource<Rain>
   /** Changes when the server changes database */
   session: number
   /** Barangays with a report that has just arrived */
@@ -155,7 +182,8 @@ export function MapView({
       next.addControl(new NavigationControl({ showCompass: false }), 'top-left')
       next.on('error', (event) => {
         const source = (event as { sourceId?: string }).sourceId
-        if (source !== undefined && source !== SOURCE) setBasemapFailed(true)
+        const ours = [SOURCE, HAZARD_SOURCE, FACILITY_SOURCE]
+        if (source !== undefined && !ours.includes(source)) setBasemapFailed(true)
       })
       next.on('movestart', (event) => {
         // Only moves made by the user carry the browser event
@@ -270,6 +298,11 @@ export function MapView({
     map.on('click', FILL, (event) => {
       // A marker handles its own click; it may overlap a neighbouring barangay
       if ((event.originalEvent.target as Element).closest('.maplibregl-marker')) return
+      // Nor does a click on a place icon pick the barangay under it
+      const icons = (['hospital', 'school', 'hall'] as const)
+        .map(facilityLayer)
+        .filter((id) => map.getLayer(id))
+      if (icons.length && map.queryRenderedFeatures(event.point, { layers: icons }).length) return
       const code = event.features?.[0]?.properties.code as string | undefined
       if (code !== undefined) pick.current(code)
     })
@@ -279,7 +312,7 @@ export function MapView({
 
   const activeCode = selectedCode ?? filterCode
 
-  // Colour by the highest open urgency, and outline the selected barangay
+  // Colour by the highest urgency mapped there, and outline the selected barangay
   useEffect(() => {
     if (!map?.style || !layersReady) return
     guard(() => {
@@ -325,14 +358,14 @@ export function MapView({
       el.children[1].textContent = String(area.total)
       el.dataset.active = String(area.code === activeCode)
       el.dataset.pulse = String(pulse.has(area.code))
-      const label = `${area.name}, ${area.city}: ${area.total} open, ${countsText(area.counts)}`
+      const label = `${area.name}, ${area.city}: ${statesText(area)}. By urgency: ${countsText(area.counts)}`
       el.setAttribute('aria-label', label)
       el.title = label
     })
     })
   }, [map, areas, activeCode, pulse, guard])
 
-  // Fit to the open reports on load, and again as the first few barangays appear
+  // Fit to the mapped reports on load, and again as the first few barangays appear
   useEffect(() => {
     if (fit.current.session !== session) {
       fit.current = { session, count: 0 }
@@ -367,6 +400,28 @@ export function MapView({
     })
   }, [map, shapes, selectedId, selectedCode, guard])
 
+  const tip = useOverlays({
+    map,
+    ready: layersReady,
+    baseFill: FILL,
+    toggles: layers,
+    hazard: hazard.data,
+    facilities: facilities.data,
+    rain: rain.data,
+    guard,
+  })
+
+  // Keeps the controls clear of the report panel
+  const clearOfPanel = selectedId !== null ? 'right-[410px] xl:right-[430px]' : 'right-2.5'
+  const failedLayers = [
+    layers.hazard && !hazard.data && hazard.failed && 'Flood hazard',
+    (layers.hospital || layers.school || layers.hall) &&
+      !facilities.data &&
+      facilities.failed &&
+      'Places',
+  ].filter(Boolean)
+  const zoomHint = layers.school || layers.hall
+
   // Handled by MapBoundary; unmounting closes the map
   if (failed) throw new Error('map unavailable')
 
@@ -379,7 +434,8 @@ export function MapView({
     <div className="h-full w-full">
       <div
         ref={container}
-        className="h-full w-full bg-slate-100"
+        // isolate keeps the markers' z-index inside the map, under the overlays
+        className="isolate h-full w-full bg-slate-100"
         role="region"
         aria-label="Map of barangays"
       />
@@ -396,10 +452,18 @@ export function MapView({
         </div>
       )}
 
-      <div className="pointer-events-none absolute top-2.5 left-14 flex w-64 flex-col gap-2">
+      <div className={`pointer-events-none absolute top-2.5 left-14 ${clearOfPanel}`}>
+        <LayerSwitches toggles={layers} onToggle={onToggleLayer} />
+      <div className="mt-2 flex w-64 flex-col gap-2">
         <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-600 shadow-sm">
           Locations are <strong className="text-slate-900">barangay-level</strong>, not exact
           addresses. A marker sits at the barangay centre.
+          {zoomHint && (
+            <span className="mt-1 block">
+              Zoom in to see barangay or town halls (level {MIN_ZOOM.hall}) and schools (level {MIN_ZOOM.school}).
+              They are places on the map, not confirmed evacuation centres.
+            </span>
+          )}
         </div>
         {reportsLoaded && unplaced > 0 && (
           <button
@@ -431,11 +495,20 @@ export function MapView({
               Barangay boundaries could not be loaded. Trying again.
             </p>
           )}
+          {failedLayers.length > 0 && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Could not load: {failedLayers.join(', ')}. Trying again.
+            </p>
+          )}
         </div>
+        <RainCard rain={rain} />
+      </div>
       </div>
 
-      <div className="absolute bottom-8 left-2.5 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-sm">
-        <p className="section-label">Highest open urgency</p>
+      <div className="absolute bottom-10 left-2.5 flex items-end gap-2">
+      <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-sm">
+        <p className="section-label">Highest urgency</p>
+        <p className="text-[10px] text-slate-500">Open, approved and edited reports</p>
         <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
           {LEVELS.map((level) => (
             <li key={level} className="flex items-center gap-2">
@@ -450,22 +523,44 @@ export function MapView({
           ))}
         </ul>
       </div>
+      {layers.hazard && hazard.data && <HazardLegend />}
+      </div>
 
-      <p className="absolute bottom-0 left-0 bg-white/85 px-2 py-0.5 text-[10px] text-slate-600">
-        © OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles · Boundaries: OCHA/HDX (PSA,
-        NAMRIA), CC BY 3.0 IGO, simplified
+      <p
+        className={`absolute bottom-0 left-0 bg-white/85 px-2 py-0.5 text-[10px] leading-snug text-slate-600 ${clearOfPanel}`}
+      >
+        © OpenStreetMap contributors (map and places, ODbL) · OpenFreeMap · © OpenMapTiles ·
+        Boundaries: OCHA/HDX (PSA, NAMRIA), CC BY 3.0 IGO, simplified · Flood hazard: Project NOAH
+        (ODbL) · Weather: Open-Meteo.com (CC BY 4.0)
       </p>
 
-      {hover && hoverShape && (
+      {tip && (
+        <div
+          className="pointer-events-none absolute z-10 max-w-64 rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-lg"
+          style={{ left: tip.x + 14, top: tip.y + 14 }}
+        >
+          <p className="font-semibold break-words">{tip.name}</p>
+          <p className="text-slate-300">
+            {FACILITY[tip.kind].one}. Not a confirmed evacuation centre.
+          </p>
+        </div>
+      )}
+
+      {!tip && hover && hoverShape && (
         <div
           className="pointer-events-none absolute z-10 max-w-64 rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-lg"
           style={{ left: hover.x + 14, top: hover.y + 14 }}
         >
           <p className="font-semibold">{hoverArea?.name ?? hoverShape.properties.barangay}</p>
           <p className="text-slate-300">{hoverArea?.city ?? hoverShape.properties.city}</p>
-          <p className="mt-1">
-            {hoverArea ? `Open: ${countsText(hoverArea.counts)}` : 'No open reports'}
-          </p>
+          {hoverArea ? (
+            <>
+              <p className="mt-1">{statesText(hoverArea)}</p>
+              <p>By urgency: {countsText(hoverArea.counts)}</p>
+            </>
+          ) : (
+            <p className="mt-1">No open, approved or edited reports</p>
+          )}
         </div>
       )}
     </div>

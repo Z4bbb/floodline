@@ -82,23 +82,31 @@ export function emptyCounts(): Record<Level, number> {
   return { critical: 0, high: 0, medium: 0, low: 0, none: 0 }
 }
 
-/** Open reports with a confirmed place, grouped by barangay. */
+/**
+ * What the map shows: open, approved and edited reports with a confirmed place,
+ * grouped by barangay. Rejected reports are left out.
+ */
 export function areasOf(reports: Report[]): Map<string, Area> {
   const areas = new Map<string, Area>()
   for (const report of reports) {
     const place = report.barangay
-    if (report.state !== 'open' || place === null) continue
+    if (report.state === 'rejected' || place === null) continue
     let area = areas.get(place.code)
     if (!area) {
-      area = { ...place, total: 0, counts: emptyCounts(), highest: 'none' }
+      area = { ...place, total: 0, open: 0, counts: emptyCounts(), highest: 'none' }
       areas.set(place.code, area)
     }
     area.total += 1
+    if (report.state === 'open') area.open += 1
     area.counts[levelOf(report)] += 1
     area.highest = LEVELS.find((level) => area.counts[level] > 0) ?? 'none'
   }
   return areas
 }
+
+/** How many of a barangay's mapped reports still wait for a decision. */
+export const statesText = ({ open, total }: Area): string =>
+  `${open} open, ${total - open} approved or edited`
 
 export function countsText(counts: Record<Level, number>): string {
   return LEVELS.filter((level) => counts[level] > 0)

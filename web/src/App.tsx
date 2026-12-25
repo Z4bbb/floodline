@@ -17,6 +17,15 @@ import {
   matchesSearch,
   needsAttention,
 } from './format'
+import {
+  DEFAULT_LAYERS,
+  useLayer,
+  useRainfall,
+  type AreaHazard,
+  type Facilities,
+  type HazardShapes,
+  type LayerToggles,
+} from './layers'
 import type { Level, PlaceFilter, Report, Segment } from './types'
 import { useArrivals } from './useArrivals'
 
@@ -27,6 +36,8 @@ const PROCESSING_MS = 60000
 export function App() {
   const { data, updatedAt, failed, refresh, reset } = useSnapshot()
   const { shapes, failed: shapesFailed } = useBarangays()
+  const [layers, setLayers] = useState<LayerToggles>(DEFAULT_LAYERS)
+  const rain = useRainfall()
   const { toasts, show, dismiss, dropReportToasts } = useToasts()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [segment, setSegment] = useState<Segment>('open')
@@ -56,6 +67,14 @@ export function App() {
   const simulation = data?.simulation ?? null
   const selected = all.find((report) => report.id === selectedId) ?? null
   const areas = useMemo(() => areasOf(all), [all])
+  // Layers are fetched the first time the map or the open report needs them
+  const placed = Boolean(selected?.barangay)
+  const hazard = useLayer<HazardShapes>('/api/layers/hazard', layers.hazard)
+  const facilities = useLayer<Facilities>(
+    '/api/layers/facilities',
+    layers.hospital || layers.school || layers.hall || placed,
+  )
+  const areaHazard = useLayer<AreaHazard>('/api/layers/barangay-hazard', placed)
 
   const busy = submitting || simulation?.running === true
   const processing = new Set(
@@ -241,11 +260,21 @@ export function App() {
 
   function pickBarangay(code: string) {
     setPlace({ kind: 'barangay', code })
+    setLevel(null)
+    setQuery('')
+    // The map also counts decided reports, so show the list that has them
+    const here = all.filter((report) => report.barangay?.code === code)
+    if (here.length > 0 && !here.some(inSegment[segment])) {
+      setSegment(here.some(inSegment.open) ? 'open' : 'decided')
+    }
     if (selected !== null && selected.barangay?.code !== code) setSelectedId(null)
   }
 
   function showUnplaced() {
+    // So that the list matches the number on the notice
     setSegment('open')
+    setLevel(null)
+    setQuery('')
     setPlace(place?.kind === 'unplaced' ? null : { kind: 'unplaced' })
   }
 
@@ -326,11 +355,18 @@ export function App() {
                 onPick={pickBarangay}
                 session={session}
                 pulse={pulse}
+                layers={layers}
+                onToggleLayer={(name) => setLayers((old) => ({ ...old, [name]: !old[name] }))}
+                hazard={hazard}
+                facilities={facilities}
+                rain={rain}
               />
             </MapBoundary>
             {data && selected && (
               <DetailPanel
                 dataset={data.dataset}
+                areaHazard={areaHazard}
+                facilities={facilities}
                 report={selected}
                 linked={all.some((report) => report.id === selected.duplicate_of)}
                 headingRef={heading}

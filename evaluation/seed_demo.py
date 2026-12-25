@@ -1,4 +1,4 @@
-"""Fill an empty database with the fictional reports for a demo of the dashboard.
+"""Fill an empty database with the fictional reports for a demo of the console.
 
     python evaluation/seed_demo.py [DATASET ...] [--db PATH]
 

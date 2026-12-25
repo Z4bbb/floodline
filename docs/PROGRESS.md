@@ -49,3 +49,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** barangay centres, Streamlit dashboard (ranked queue, approve, edit and reject, map, reasons and steps, paste box), demo data script and tracing off in the review service (1672 passed). Tagged `m7-dashboard`.
 - **Next:** M8 evaluation and release.
 - **Problems:** review found that the map's scripts could reach the app and that a repeated report text could be lost; fixed before committing. Still open: a failed model request goes to manual review and can't be retried; the demo script is not all-or-nothing; two reports submitted at the same moment are not compared (fix before M9).
+
+## 2026-12-25: M8.5 operations console and release cleanup
+
+- **Done:** web console (FastAPI and React) with real barangay shapes, review actions, live demo, hazard, facility and rainfall layers; Streamlit screen removed; approved reports stay on the map; README rewritten (2057 passed).
+- **Next:** M8: score the held-out set, add a demo link, tag `v1.0`.
+- **Problems:** review found that a stale browser tab could decide a report in the wrong database; fixed. Known limitations are listed in the README.

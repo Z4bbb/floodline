@@ -15,7 +15,7 @@ language and tag and the calls, time, tokens and cost.
 
 --summary prints totals only, with no report ids. A dataset outside the repo turns it
 on by itself, and its replies can only be saved outside the repo too. LangSmith
-tracing is off for every graph run, as in the dashboard.
+tracing is off for every graph run, as in the review service.
 
 Saved replies are JSON Lines, one object per report:
 {"report_id": "R001", "model": "<name>", "messages_sha256": "<hex>",
@@ -64,7 +64,7 @@ from floodline.ai import (
 from floodline.ai.client import MODEL
 from floodline.graph import build_graph
 
-# Shared with the dashboard, so both turn tracing off the same way
+# Shared with the review service, so both turn tracing off the same way
 from floodline.graph.review import _untraced
 from floodline.matching import HistoryEntry, LocationResult, LocationStatus, locate
 from floodline.priority import Priority, baseline_priority, prioritize

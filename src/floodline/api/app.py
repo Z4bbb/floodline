@@ -18,6 +18,7 @@ from floodline.api import actions
 from floodline.api.bodies import DecisionBody, RetryBody, StartBody, SubmitBody
 from floodline.api.guard import Guard
 from floodline.api.items import report_items
+from floodline.api.rainfall import Fetch, Rainfall, fetch_open_meteo
 from floodline.api.simulation import Simulation
 from floodline.graph.review import DEFAULT_DB_PATH
 from floodline.matching.barangays import DATA_DIR
@@ -28,7 +29,15 @@ _log = logging.getLogger(__name__)
 _DB_VAR = "FLOODLINE_DB"
 _DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "web" / "dist"
 _BOUNDARIES = DATA_DIR / "boundaries.geojson"
+_LAYERS = Path(__file__).resolve().parents[3] / "data" / "layers"
+_GEOJSON = "application/geo+json"
 _NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _data_file(path: Path, media_type: str) -> FileResponse:
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no data file")
+    return FileResponse(path, media_type=media_type)
 
 
 def _reply(
@@ -64,14 +73,17 @@ def create_app(
     db_path: str | PathLike[str] | None = None,
     web_dir: str | PathLike[str] | None = None,
     model_factory: actions.ModelFactory = deepseek_model,
+    rain_fetch: Fetch = fetch_open_meteo,
 ) -> FastAPI:
     """Build the app. The database is db_path, else FLOODLINE_DB, else the default.
 
-    model_factory is called only when a report is submitted or retried.
+    model_factory is called only when a report is submitted or retried. rain_fetch
+    is called only by GET /api/rainfall.
     """
     database = Path(db_path or os.environ.get(_DB_VAR) or DEFAULT_DB_PATH)
     web = _DEFAULT_WEB_DIR if web_dir is None else Path(web_dir)
     simulation = Simulation(database)
+    rain = Rainfall(rain_fetch)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -149,9 +161,23 @@ def create_app(
 
     @app.get("/api/barangays")
     def barangays() -> FileResponse:
-        if not _BOUNDARIES.is_file():
-            raise HTTPException(status_code=404, detail="no boundaries file")
-        return FileResponse(_BOUNDARIES, media_type="application/geo+json")
+        return _data_file(_BOUNDARIES, _GEOJSON)
+
+    @app.get("/api/layers/hazard")
+    def hazard() -> FileResponse:
+        return _data_file(_LAYERS / "flood_hazard.geojson", _GEOJSON)
+
+    @app.get("/api/layers/facilities")
+    def facilities() -> FileResponse:
+        return _data_file(_LAYERS / "facilities.geojson", _GEOJSON)
+
+    @app.get("/api/layers/barangay-hazard")
+    def barangay_hazard() -> FileResponse:
+        return _data_file(_LAYERS / "barangay_hazard.json", "application/json")
+
+    @app.get("/api/rainfall")
+    def rainfall() -> JSONResponse:
+        return JSONResponse(rain.latest(), headers=_NO_STORE)
 
     @app.get("/api/meta")
     def meta() -> JSONResponse:

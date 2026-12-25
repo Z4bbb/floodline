@@ -2,10 +2,18 @@
 
 from collections.abc import Mapping, Sequence
 
+from floodline.api.records import (
+    decided,
+    effective,
+    is_manual_review,
+    is_unprocessed,
+    original_urgency,
+    queue,
+    rejected_ids,
+)
 from floodline.matching import Barangay, load_barangays, load_centres
 from floodline.schemas import Action
 from floodline.storage import Record
-from floodline.ui import view
 
 _STATES = {
     Action.APPROVE: "approved",
@@ -18,8 +26,8 @@ def report_items(records: Sequence[Record]) -> list[dict]:
     """Every report: the open queue first, then the decided, latest first."""
     barangays = {barangay.code: barangay for _, barangay in load_barangays()}
     centres = load_centres()
-    rejected = view.rejected_ids(records)
-    ordered = [*view.queue(records), *view.decided(records)]
+    rejected = rejected_ids(records)
+    ordered = [*queue(records), *decided(records)]
     return [_item(record, barangays, centres, rejected) for record in ordered]
 
 
@@ -37,9 +45,9 @@ def _place(
 
 
 def _processing(record: Record) -> str:
-    if view.is_unprocessed(record):
+    if is_unprocessed(record):
         return "unprocessed"
-    return "manual_review" if view.is_manual_review(record) else "ok"
+    return "manual_review" if is_manual_review(record) else "ok"
 
 
 def _duplicate_note(record: Record) -> str | None:
@@ -59,7 +67,7 @@ def _item(
     centres: Mapping[str, tuple[float, float]],
     rejected: frozenset[str],
 ) -> dict:
-    now = view.effective(record)
+    now = effective(record)
     intake = record.intake_result
     fields = None if intake is None else intake.fields
     location = record.location_result
@@ -74,7 +82,7 @@ def _item(
         "processing": _processing(record),
         "urgency": now.urgency,
         "urgency_edited": now.urgency_edited,
-        "original_urgency": view.original_urgency(record),
+        "original_urgency": original_urgency(record),
         "place_text": None if fields is None else fields.place_text,
         "barangay": _place(now.barangay_code, barangays, centres),
         "place_status": None if location is None else location.status,

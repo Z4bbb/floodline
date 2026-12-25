@@ -1130,3 +1130,219 @@ def test_a_pasted_report_during_the_feed_keeps_ids_apart(api, fake, fast_feed):
     assert (first, second) == ("R031", "R032")
     assert sim_status(api)["sent"] == 30
     assert len(listed(api)) == 32
+
+
+# Guarantees first tested through the Streamlit dashboard
+
+HOSTILE = (
+    f"{MARK} <script>alert('{MARK}')</script> **bold** "
+    "[x](http://example.invalid) <img src=x onerror=alert(1)> `x` $x$"
+)
+
+
+def by_id(api):
+    return {item["id"]: item for item in listed(api)}
+
+
+def test_a_second_report_of_the_same_event_is_flagged_and_both_stay(
+    api, db, fake, monkeypatch
+):
+    real = fake.complete
+
+    def same(messages):
+        if "same_incident" in messages[0]["content"]:
+            return json.dumps({"same_incident": True})
+        return real(messages)
+
+    monkeypatch.setattr(fake, "complete", same)
+    assert_envelope(submit(api, "Fictional: rescue needed at Lahug."), 200, True)
+    assert_envelope(submit(api, "Fictional: still waiting at Lahug."), 200, True)
+    items = by_id(api)
+    assert set(items) == {"R001", "R002"}
+    assert items["R002"]["duplicate_of"] == "R001"
+    assert items["R002"]["duplicate_edited"] is False
+    assert [i["state"] for i in items.values()] == ["open", "open"]
+    assert all(r.decision is None for r in Store(db).records())
+
+
+def test_clearing_a_duplicate_link_keeps_the_original(api, db):
+    add(db, 1)
+    add(db, 2, hour=9, duplicate_of="R001")
+    response = decide(api, "R002", action="edit", clear_duplicate=True)
+    item = assert_envelope(response, 200, True)["report"]
+    assert (item["duplicate_of"], item["duplicate_edited"]) == (None, True)
+    record = Store(db).get("R002")
+    assert record.decision.clear_duplicate is True
+    assert record.duplicate_result.duplicate_of == "R001"
+
+
+def test_an_edit_keeps_the_original_results(api, db):
+    add(db, 1)
+    add(db, 2, hour=9)
+    before = Store(db).get("R002")
+    response = decide(
+        api,
+        "R002",
+        action="edit",
+        urgency="low",
+        barangay_code=code_of("Apas"),
+        duplicate_of="R001",
+    )
+    assert_envelope(response, 200, True)
+    record = Store(db).get("R002")
+    assert record.report == before.report
+    assert record.priority == before.priority
+    assert record.location_result == before.location_result
+    assert record.duplicate_result == before.duplicate_result
+    assert record.decision.duplicate_of == "R001"
+    assert record.decision.barangay_code == code_of("Apas")
+
+
+def test_an_unprocessed_report_can_be_edited_with_an_urgency_only(api, db):
+    claim(db)
+    refused = decide(api, "R001", action="edit", barangay_code=code_of("Lahug"))
+    assert "needs urgency" in assert_envelope(refused, 422, False)["message"]
+    assert Store(db).get("R001").decision is None
+
+    saved = decide(
+        api, "R001", action="edit", urgency="critical", barangay_code=code_of("Lahug")
+    )
+    item = assert_envelope(saved, 200, True)["report"]
+    assert (item["urgency"], item["original_urgency"]) == ("critical", None)
+    assert item["processing"] == "unprocessed"
+    assert item["barangay"]["name"] == "Lahug"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"urgency": "low"},
+        {"barangay_code": "APAS"},
+        {"duplicate_of": "R001"},
+        {"clear_duplicate": True},
+    ],
+)
+def test_an_approval_that_carries_an_edit_does_not_approve(api, db, extra):
+    add(db, 1)
+    add(db, 2, hour=9)
+    if extra.get("barangay_code") == "APAS":
+        extra = {"barangay_code": code_of("Apas")}
+    assert_envelope(decide(api, "R002", action="approve", **extra), 422, False)
+    assert Store(db).get("R002").decision is None
+
+
+@pytest.mark.parametrize(
+    "body", [{"action": "approve"}, {"action": "edit", "urgency": "low"}]
+)
+def test_an_approved_report_cannot_be_decided_again(api, db, body):
+    add(db, 1)
+    assert_envelope(decide(api, "R001", action="approve"), 200, True)
+    saved = Store(db).get("R001").decision
+    assert_envelope(decide(api, "R001", **body), 409, False)
+    assert Store(db).get("R001").decision == saved
+
+
+def test_a_manual_review_report_cannot_be_retried_or_approved(api, db, fake):
+    fake.reply = "not json"
+    assert_envelope(submit(api), 200, True)
+    calls = fake.calls
+    message = assert_envelope(retry(api, "R001"), 409, False)["message"]
+    assert "already has results" in message
+    assert fake.calls == calls
+    assert_envelope(decide(api, "R001", action="approve"), 422, False)
+    assert Store(db).get("R001").decision is None
+
+
+def test_links_to_a_rejected_report_are_marked(api, db):
+    add(db, 1)
+    add(db, 2, hour=9, duplicate_of="R001")
+    add(db, 3, hour=10)
+    assert_envelope(
+        decide(api, "R003", action="edit", duplicate_of="R001"), 200, True
+    )
+    assert not any(i["duplicate_rejected"] for i in listed(api))
+    # Rejected after both links were made
+    assert_envelope(decide(api, "R001", action="reject", reason="x"), 200, True)
+    items = by_id(api)
+    for report_id in ("R002", "R003"):
+        assert items[report_id]["duplicate_of"] == "R001"
+        assert items[report_id]["duplicate_rejected"] is True
+    assert items["R001"]["duplicate_rejected"] is False
+
+
+def test_an_incomplete_duplicate_check_is_visible(api, db):
+    report = Report(
+        id="R001", received_at="2026-01-01T08:00:00+08:00", text="Fictional."
+    )
+    Store(db).add(
+        report,
+        IntakeResult("R001", IntakeStatus.EXTRACTED, None, None, 1),
+        locate("nowhere known"),
+        DuplicateResult(None, False, "location not confirmed"),
+        Priority(Urgency.HIGH, ["hazard is flood"]),
+    )
+    (item,) = listed(api)
+    assert item["duplicate_checked"] is False
+    assert item["duplicate_note"] == "location not confirmed"
+    assert item["barangay"] is None
+
+
+def test_no_model_is_built_for_reading_or_deciding(db, web, monkeypatch):
+    """With the real default factory: no .env is read and no client is made."""
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError(".env was read or a model was built")
+
+    monkeypatch.setattr(client, "load_dotenv", forbidden)
+    add(db, 1)
+    add(db, 2, hour=9)
+    add(db, 3, hour=10)
+    claim(db, 4, hour=11)
+    with TestClient(create_app(db_path=db, web_dir=web), base_url=BASE) as c:
+        assert len(listed(c)) == 4
+        assert_envelope(decide(c, "R001", action="approve"), 200, True)
+        assert_envelope(decide(c, "R002", action="edit", urgency="low"), 200, True)
+        assert_envelope(decide(c, "R003", action="reject", reason="x"), 200, True)
+    decisions = [r.decision is not None for r in Store(db).records()]
+    assert decisions == [True, True, True, False]
+
+
+def test_the_default_database_path(web, fake, tmp_path, monkeypatch):
+    monkeypatch.delenv("FLOODLINE_DB")
+    monkeypatch.setattr(app_module, "DEFAULT_DB_PATH", tmp_path / "default.db")
+    add(tmp_path / "default.db", 7)
+    with TestClient(create_app(web_dir=web, model_factory=fake), base_url=BASE) as c:
+        assert [item["id"] for item in listed(c)] == ["R007"]
+
+
+def test_hostile_text_is_only_ever_data(api, db, fake, caplog):
+    fake.place = f"Lahug <b>{MARK}</b> <script>{MARK}</script>"
+    with caplog.at_level(logging.DEBUG):
+        first = submit(api, HOSTILE)
+        second = submit(api, HOSTILE + " again")
+        rejected = decide(api, "R002", action="reject", reason=HOSTILE)
+        approved = decide(api, "R001", action="approve")
+        listing = api.get("/api/reports")
+    for response in (first, second, rejected, approved):
+        assert MARK not in assert_envelope(response, 200, True)["message"]
+    assert listing.headers["content-type"] == "application/json"
+    assert_safe_headers(listing)
+    items = {item["id"]: item for item in listing.json()["reports"]}
+    assert items["R001"]["text"] == HOSTILE
+    assert items["R001"]["place_text"] == fake.place
+    assert items["R002"]["decision"]["reason"] == HOSTILE
+    assert Store(db).get("R002").decision.reason == HOSTILE
+    assert MARK not in caplog.text
+
+
+def test_the_web_console_never_renders_raw_html():
+    sources = sorted((ROOT / "web" / "src").rglob("*.ts*"))
+    assert sources
+    unsafe = ("dangerouslySetInnerHTML", "innerHTML", "insertAdjacentHTML", "setHTML")
+    found = [
+        (path.name, word)
+        for path in sources
+        for word in unsafe
+        if word in path.read_text(encoding="utf-8")
+    ]
+    assert found == []

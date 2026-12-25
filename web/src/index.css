@@ -80,6 +80,18 @@
     text-align: center;
   }
 
+  .rain-marker {
+    padding: 3px 7px;
+    border: 1px solid #0369a1;
+    border-radius: 6px;
+    background: #f0f9ff;
+    color: #0c4a6e;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
   .arrive {
     animation: arrive 450ms ease-out;
   }

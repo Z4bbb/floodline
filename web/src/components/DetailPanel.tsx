@@ -9,7 +9,9 @@ import {
   levelOf,
   words,
 } from '../format'
+import type { AreaHazard, Facilities, Resource } from '../layers'
 import type { BarangayShapes, Report } from '../types'
+import { AreaSection } from './AreaSection'
 import { DecisionBar } from './DecisionBar'
 import { UrgencyBadge } from './ui'
 
@@ -182,7 +184,11 @@ export function DetailPanel({
   onDecide,
   onRetry,
   dataset,
+  areaHazard,
+  facilities,
 }: {
+  areaHazard: Resource<AreaHazard>
+  facilities: Resource<Facilities>
   dataset: string
   processing: boolean
   pending: boolean
@@ -316,6 +322,10 @@ export function DetailPanel({
             </p>
           )}
         </section>
+
+        {report.barangay && (
+          <AreaSection place={report.barangay} hazard={areaHazard} facilities={facilities} />
+        )}
 
         <section>
           <h3 className="section-label mb-3">Processing steps</h3>

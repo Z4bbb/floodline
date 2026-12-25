@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from floodline.ai.client import ChatModel
 from floodline.api.bodies import DecisionBody
+from floodline.api.records import next_report_id
 from floodline.graph.review import ReviewService
 from floodline.schemas import Decision, Report
 from floodline.storage import (
@@ -25,7 +26,6 @@ from floodline.storage import (
     Store,
     UnknownReportError,
 )
-from floodline.ui.actions import next_report_id
 
 _log = logging.getLogger(__name__)
 

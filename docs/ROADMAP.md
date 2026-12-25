@@ -76,18 +76,20 @@ Done when a report can go from paste to map.
 ### M8: Evaluation and release (`m8-release`)
 - [ ] `test: expand to 150 reports with a held-out set`
 - [x] `feat: report missed urgent cases, field accuracy, matching, time and cost`
-- [ ] `docs: add results and failure analysis`
+- [x] `docs: add results and failure analysis`
 - [ ] `docs: add setup steps and demo link`
 
 Done when results are in the README. Tag `v1.0`.
+
+Still open: score the held-out set and add a demo link. The M7 Streamlit dashboard was replaced by the web console in M8.5.
 
 ## Before v1.0
 
 ### M8.5: Operations console (`m85-console`)
 - [x] `feat: add API and web map with real barangay shapes`
 - [x] `feat: review actions and live demo mode in the web app`
-- [ ] `feat: add flood hazard, facility and rainfall layers`
-- [ ] `refactor: remove the Streamlit screen`
+- [x] `feat: add flood hazard, facility and rainfall layers`
+- [x] `refactor: remove the Streamlit screen`
 
 Done when the demo can be presented from the web app. `v1.0` is tagged after this.
 

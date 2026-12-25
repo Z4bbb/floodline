@@ -1,6 +1,6 @@
 # Triage graph
 
-The workflow in `src/floodline/graph/`, as built up to M7.
+The workflow in `src/floodline/graph/`, in v1.0.
 
 ```mermaid
 graph TD;
@@ -23,7 +23,7 @@ graph TD;
 | `manual_review` | Keeps the report and the failure reason, with no priority | Code |
 | `approval` | Pauses until a coordinator approves, edits or rejects | Person |
 
-A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The dashboard in `src/floodline/ui/` shows both to a coordinator.
+A duplicate is only a link. Nothing is deleted, merged or re-ranked. A report in manual review is not dropped. The web console (`web/`, served by `src/floodline/api/`) shows both to a coordinator.
 
 The `approval` node exists only when the graph has a checkpointer. Evaluation builds it without one, so its runs end after `priority` or `manual_review`.
 
