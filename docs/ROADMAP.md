@@ -1,0 +1,128 @@
+# Flood report triage: roadmap
+
+A prototype that turns flood reports in Cebuano, Tagalog or English into a ranked queue for a human coordinator. Not an emergency service.
+
+**How to work:** one branch per milestone, commit and push at each significant change (group tiny edits, but not a whole milestone). Merge to `main` through a pull request when the "Done when" line is true, then tag.
+
+## Core (v1.0)
+
+### M0: Project setup (`m0-setup`)
+- [ ] `chore: add gitignore and env example` (ignore `.env`, databases and uploads before anything else)
+- [ ] `chore: add Python project and dependencies`
+- [x] `docs: add README with goal and limits`
+- [x] `docs: add roadmap`
+
+Done when a fresh clone installs and no secret is tracked.
+
+### M1: Test data (`m1-data`)
+- [ ] `feat: define report schema`
+- [ ] `docs: write urgency rules`
+- [ ] `test: add first 10 fictional reports with answers`
+- [ ] `test: add 20 more, including duplicates, pranks and vague places`
+
+Done when 30 reports load and match the schema.
+
+### M2: Intake (`m2-intake`)
+- [ ] `feat: add DeepSeek client`
+- [ ] `feat: extract report fields as JSON`
+- [ ] `feat: validate output and retry once`
+- [ ] `feat: send failed reports to manual review`
+- [ ] `test: cover intake with fake model replies`
+
+Done when a bad model reply goes to manual review.
+
+### M3: Priority and baseline (`m3-priority`)
+- [ ] `feat: add priority rules with reasons`
+- [ ] `test: cover priority rules`
+- [ ] `feat: add keyword baseline`
+- [ ] `feat: add evaluation script`
+
+Done when both approaches are scored on the 30 reports.
+
+### M4: Orchestration (`m4-graph`)
+- [ ] `feat: define graph state`
+- [ ] `refactor: move intake and priority into graph nodes`
+- [ ] `feat: route invalid reports to manual review`
+- [ ] `docs: add graph diagram`
+
+Done when results match M3 on the same inputs (use saved model replies).
+
+### M5: Location and duplicates (`m5-matching`)
+- [ ] `feat: load barangay list with source and license`
+- [ ] `feat: match place names to barangays`
+- [ ] `feat: flag ambiguous places for confirmation`
+- [ ] `feat: shortlist possible duplicates`
+- [ ] `feat: compare shortlisted duplicates with the model`
+- [ ] `test: cover matching and duplicates`
+
+Done when vague places are flagged and nothing is auto-deleted.
+
+### M6: Human approval (`m6-approval`)
+- [ ] `feat: store reports and decisions in SQLite`
+- [ ] `feat: pause for approval with interrupt`
+- [ ] `feat: resume on approve, edit or reject`
+- [ ] `test: resume after restart`
+
+Done when a pending report survives a restart.
+
+### M7: Dashboard (`m7-dashboard`)
+- [ ] `feat: show ranked queue`
+- [ ] `feat: add approval controls`
+- [ ] `feat: add map of barangays`
+- [ ] `feat: show reasons and processing steps`
+
+Done when a report can go from paste to map.
+
+### M8: Evaluation and release (`m8-release`)
+- [ ] `test: expand to 150 reports with a held-out set`
+- [ ] `feat: report missed urgent cases, field accuracy, matching, time and cost`
+- [ ] `docs: add results and failure analysis`
+- [ ] `docs: add setup steps and demo link`
+
+Done when results are in the README. Tag `v1.0`.
+
+## Added features (after v1.0)
+
+### M9: Mobile app (`m9-mobile`)
+- [ ] `feat: add report API with validation and rate limit`
+- [ ] `feat: add mobile report form`
+- [ ] `feat: make the form installable`
+
+Done when a report from a phone appears in the queue.
+
+### M10: Photos (`m10-photos`)
+- [ ] `feat: accept photo uploads with size and type checks`
+- [ ] `feat: strip photo metadata`
+- [ ] `feat: show photo to coordinator`
+- [ ] `feat: read photo with image input`
+- [ ] `test: score photo reading separately`
+
+Done when photo accuracy is reported. Use pictures without faces or identifiable homes.
+
+### M11: SMS (`m11-sms`)
+- [ ] `feat: add SMS webhook with authentication`
+- [ ] `feat: remove sender number before logging or model calls`
+- [ ] `test: cover webhook and redaction`
+
+Done when a text from your own number appears in the queue.
+
+### M12: Social media intake (`m12-social`)
+- [ ] `feat: add mock social feed`
+- [ ] `feat: filter irrelevant posts`
+- [ ] `test: score filtering`
+
+Done when mock posts use the same pipeline. No scraping.
+
+### M13: Simulated dispatch (`m13-dispatch`)
+- [ ] `feat: add fictional response teams`
+- [ ] `feat: propose and simulate dispatch`
+- [ ] `feat: add off switch and action log`
+- [ ] `test: count wrong and missed dispatches`
+
+Done when the simulation cannot contact anyone real.
+
+### M14: Wrap-up (`m14-final`)
+- [ ] `test: rerun full evaluation`
+- [ ] `docs: update README and demo`
+
+Tag `v2.0`.
