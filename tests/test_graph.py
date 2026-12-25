@@ -33,7 +33,8 @@ REPORT_MARKER = "REPORTMARKER"
 REPLY_MARKER = "REPLYMARKER"
 ERROR_MARKER = "ERRORMARKER"
 FORMAT_REASON = "model reply did not match the required format"
-STATE_KEYS = {"report", "intake_result", "priority_result", "raw_replies"}
+MANUAL_REVIEW_KEYS = {"report", "intake_result", "priority_result", "raw_replies"}
+STATE_KEYS = MANUAL_REVIEW_KEYS | {"location_result", "duplicate_result"}
 
 FIELDS = {
     "place_text": "Sample Street",
@@ -116,11 +117,13 @@ def make_report(report_id="R001", text=f"Flood at Sample Street. {REPORT_MARKER}
 def run_graph(*outcomes, report=None):
     model = FakeModel(*outcomes)
     state = build_graph(model).invoke({"report": report or make_report()})
-    assert set(state) == STATE_KEYS
+    extracted = state["intake_result"].status == IntakeStatus.EXTRACTED
+    assert set(state) == (STATE_KEYS if extracted else MANUAL_REVIEW_KEYS)
     return state, model
 
 
 def assert_manual_review(state, attempts, reason):
+    assert set(state) == MANUAL_REVIEW_KEYS
     result = state["intake_result"]
     assert result.report_id == "R001"
     assert result.status == IntakeStatus.MANUAL_REVIEW
@@ -220,11 +223,19 @@ def test_state_keys_and_model_stays_out_of_state():
     model = FakeModel(VALID_REPLY)
     graph = build_graph(model)
     updates = list(graph.stream({"report": make_report()}, stream_mode="updates"))
-    assert [list(update) for update in updates] == [["intake"], ["priority"]]
+    assert [list(update) for update in updates] == [
+        ["intake"],
+        ["locate"],
+        ["duplicates"],
+        ["priority"],
+    ]
     assert set(updates[0]["intake"]) == {"intake_result", "raw_replies"}
-    assert set(updates[1]["priority"]) == {"priority_result"}
+    assert set(updates[1]["locate"]) == {"location_result"}
+    assert set(updates[2]["duplicates"]) == {"duplicate_result"}
+    assert set(updates[3]["priority"]) == {"priority_result"}
     assert set(TriageState.__annotations__) == STATE_KEYS
-    assert "model" not in graph.channels
+    for name in ("model", "compare_model", "history"):
+        assert name not in graph.channels
 
     state, model = run_graph(VALID_REPLY)
     assert "model" not in state

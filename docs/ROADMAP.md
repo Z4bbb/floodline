@@ -48,12 +48,12 @@ Done when both approaches are scored on the 30 reports.
 Done when results match M3 on the same inputs (use saved model replies).
 
 ### M5: Location and duplicates (`m5-matching`)
-- [ ] `feat: load barangay list with source and license`
-- [ ] `feat: match place names to barangays`
-- [ ] `feat: flag ambiguous places for confirmation`
-- [ ] `feat: shortlist possible duplicates`
-- [ ] `feat: compare shortlisted duplicates with the model`
-- [ ] `test: cover matching and duplicates`
+- [x] `feat: load barangay list with source and license`
+- [x] `feat: match place names to barangays`
+- [x] `feat: flag ambiguous places for confirmation`
+- [x] `feat: shortlist possible duplicates`
+- [x] `feat: compare shortlisted duplicates with the model`
+- [x] `test: cover matching and duplicates`
 
 Done when vague places are flagged and nothing is auto-deleted.
 
