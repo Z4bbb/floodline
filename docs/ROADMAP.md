@@ -40,10 +40,10 @@ Done when a bad model reply goes to manual review.
 Done when both approaches are scored on the 30 reports.
 
 ### M4: Orchestration (`m4-graph`)
-- [ ] `feat: define graph state`
-- [ ] `refactor: move intake and priority into graph nodes`
-- [ ] `feat: route invalid reports to manual review`
-- [ ] `docs: add graph diagram`
+- [x] `feat: define graph state`
+- [x] `refactor: move intake and priority into graph nodes`
+- [x] `feat: route invalid reports to manual review`
+- [x] `docs: add graph diagram`
 
 Done when results match M3 on the same inputs (use saved model replies).
 
