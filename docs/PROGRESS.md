@@ -37,3 +37,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** Metro Cebu barangay list from OCHA/HDX, place matching with confirmation flags, duplicate shortlist and model comparison, and tests (1398 passed). On the 30 development reports: barangay correct 29/30, vague places flagged 5/5, duplicates found 4/4 with none wrongly linked. Tagged `m5-matching`.
 - **Next:** M6 human approval.
 - **Problems:** review found vague places that matched a barangay with no flag; fixed before the live run. The model was only given pairs that really were duplicates, so M8 needs non-duplicate pairs from the same barangay. A landmark named after a barangay can still match. The source file has no coordinates, which M7's map needs.
+
+## 2026-12-25: M6 human approval
+
+- **Done:** decision schema, SQLite storage, approval interrupt, resume on approve, edit or reject, and tests including a restart across two processes (1537 passed). Tagged `m6-approval`.
+- **Next:** M7 dashboard and map.
+- **Problems:** review found that a crash during processing could leave a report out of the queue, plus gaps in duplicate links and in saving decisions; fixed before committing. Two reports submitted at the same moment are not compared (fix before M9). The dashboard should show unprocessed reports prominently.

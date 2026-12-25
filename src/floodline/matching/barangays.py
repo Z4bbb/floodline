@@ -1,11 +1,13 @@
-"""Load the barangay list and its alternative spellings."""
+"""Load the barangay list, its alternative spellings and the barangay centres."""
 
 import csv
 import re
 import unicodedata
+from collections.abc import Mapping
 from functools import lru_cache
 from os import PathLike
 from pathlib import Path
+from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict
 
@@ -63,6 +65,28 @@ def _rows(path: Path, columns: tuple[str, ...]) -> list[dict[str, str]]:
         if not all((row.get(column) or "").strip() for column in columns):
             raise ValueError(f"{path.name}, line {number}: missing value")
     return rows
+
+
+@lru_cache
+def load_centres(
+    data_dir: str | PathLike[str] = DATA_DIR,
+) -> Mapping[str, tuple[float, float]]:
+    """Return a read-only map from barangay code to (latitude, longitude).
+
+    A centre is the centroid of the barangay's area, not an exact position.
+    """
+    centres: dict[str, tuple[float, float]] = {}
+    path = Path(data_dir) / "centres.csv"
+    for row in _rows(path, ("code", "latitude", "longitude")):
+        code = row["code"].strip()
+        latitude, longitude = float(row["latitude"]), float(row["longitude"])
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            raise ValueError(f"centres.csv: coordinates out of range for {code}")
+        if code in centres:
+            raise ValueError(f"centres.csv: repeated barangay code {code}")
+        centres[code] = (latitude, longitude)
+    # The result is cached and shared, so callers must not be able to change it
+    return MappingProxyType(centres)
 
 
 @lru_cache
