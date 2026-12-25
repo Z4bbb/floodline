@@ -23,11 +23,11 @@ Done when a fresh clone installs and no secret is tracked.
 Done when 30 reports load and match the schema.
 
 ### M2: Intake (`m2-intake`)
-- [ ] `feat: add DeepSeek client`
-- [ ] `feat: extract report fields as JSON`
-- [ ] `feat: validate output and retry once`
-- [ ] `feat: send failed reports to manual review`
-- [ ] `test: cover intake with fake model replies`
+- [x] `feat: add DeepSeek client`
+- [x] `feat: extract report fields as JSON`
+- [x] `feat: validate output and retry once`
+- [x] `feat: send failed reports to manual review`
+- [x] `test: cover intake with fake model replies`
 
 Done when a bad model reply goes to manual review.
 
