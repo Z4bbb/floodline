@@ -13,3 +13,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** report schema, urgency rules, 30 fictional reports with expected answers, and tests (218 passed). Tagged `m1-data`.
 - **Next:** M2 intake with JSON checking.
 - **Problems:** review found inconsistent labels and two schema gaps, fixed before committing. Barangay names still need checking against an official list in M5.
+
+## 2026-12-25: M2 intake
+
+- **Done:** DeepSeek client, field extraction as JSON, one retry, then manual review, and tests with fake replies (398 passed). Tagged `m2-intake`.
+- **Next:** M3 priority rules and keyword baseline.
+- **Problems:** testing and review found malformed server replies that could crash intake, repeated JSON keys that could lower urgency, and a prompt that borrowed from the test reports; all fixed before committing. Extraction has not been tried against the real model.
