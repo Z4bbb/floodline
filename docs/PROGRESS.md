@@ -25,3 +25,9 @@ One dated entry per finished milestone: what was done, what is next, any problem
 - **Done:** priority rules with reasons, keyword baseline, evaluation script with saved replies, and tests (881 passed). On the 30 development reports, urgent reports ranked too low: baseline 5 of 22, model and rules 0 of 22. Exact urgency: 23/30 and 29/30. Replies are in `evaluation/results/m3_replies.jsonl`. Tagged `m3-priority`.
 - **Next:** M4 graph orchestration.
 - **Problems:** review found that urgent reports in manual review were hidden from the headline measure; fixed before the run. The scores are on development reports that were written alongside the rules and prompt, so they are probably optimistic.
+
+## 2026-12-25: M4 orchestration
+
+- **Done:** graph state, intake, priority and manual review nodes, routing, graph diagram and tests (933 passed). Replaying the saved M3 replies through the graph gives the same scores. Tagged `m4-graph`.
+- **Next:** M5 barangay and duplicate matching.
+- **Problems:** none blocking. LangSmith tracing would upload report text if its variables were set; it must be disabled in code before any real text enters the graph.
