@@ -58,4 +58,5 @@ If the code needs a fix, send it to the owner, then repeat these steps.
 ## Lead: tracking
 
 - Tick finished tasks in `docs/ROADMAP.md` in the same commit as the work.
-- When a milestone is finished and pushed to `main`, tick it on the Notion plan page and add a dated line under Progress log: what was done, what's next, any problems. Change nothing else in Notion.
+- When a milestone is finished and pushed to `main`, add a dated entry to `docs/PROGRESS.md`: what was done, what's next, any problems.
+- Don't write to Notion: the workspace is out of free blocks. Still read the guide and plan there.
