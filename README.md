@@ -3,6 +3,10 @@
 A prototype that turns messy flood reports in Cebuano, Tagalog or English into a ranked queue that a human coordinator reviews.
 
 > **Not an emergency service.** Floodline does not send help or contact responders. In an emergency in the Philippines, call 911 or your local disaster office.
+>
+> ## Demo
+>
+https://github.com/user-attachments/assets/1e5c06e4-438d-44a6-a4e5-832fbf035b3c
 
 ## The problem
 
