@@ -1,7 +1,10 @@
 """Score the keyword baseline and the model approach on labelled reports.
 
     python evaluation/evaluate.py DATASET [DATASET ...]
-        [--approach baseline|model|both] [--save-replies PATH | --replay PATH]
+        [--approach baseline|model|graph|both] [--save-replies PATH | --replay PATH]
+
+graph is the model approach run through the LangGraph pipeline. both means
+baseline and model.
 
 Saved replies are JSON Lines, one object per report:
 {"report_id": "R001", "model": "<name>", "messages_sha256": "<hex>",
@@ -17,13 +20,14 @@ import json
 import re
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from openai import APIError
 
 from floodline.ai import (
     ChatModel,
+    IntakeResult,
     IntakeStatus,
     Message,
     MissingAPIKeyError,
@@ -31,7 +35,8 @@ from floodline.ai import (
     run_intake,
 )
 from floodline.ai.client import MODEL
-from floodline.priority import baseline_priority, prioritize
+from floodline.graph import build_graph
+from floodline.priority import Priority, baseline_priority, prioritize
 from floodline.schemas.report import (
     ExtractedFields,
     LabeledReport,
@@ -359,13 +364,13 @@ def run_baseline(reports: Sequence[LabeledReport]) -> list[Outcome]:
     ]
 
 
-def run_model(item: LabeledReport, model: ChatModel) -> Outcome:
-    result = run_intake(item.report, model)
-    extracted = result.status == IntakeStatus.EXTRACTED
+def _outcome(
+    item: LabeledReport, result: IntakeResult, priority: Priority | None
+) -> Outcome:
     return Outcome(
         report_id=item.report.id,
         expected=item.expected.urgency,
-        predicted=prioritize(result.fields).level if extracted else None,
+        predicted=priority.level if priority else None,
         manual_reason=result.reason,
         expected_fields=item.expected.fields,
         fields=result.fields,
@@ -373,10 +378,27 @@ def run_model(item: LabeledReport, model: ChatModel) -> Outcome:
     )
 
 
+def run_model(item: LabeledReport, model: ChatModel) -> Outcome:
+    result = run_intake(item.report, model)
+    extracted = result.status == IntakeStatus.EXTRACTED
+    return _outcome(item, result, prioritize(result.fields) if extracted else None)
+
+
+def run_graph(item: LabeledReport, model: ChatModel) -> Outcome:
+    state = build_graph(model).invoke({"report": item.report})
+    return _outcome(item, state["intake_result"], state["priority_result"])
+
+
+# Runs one report with the given model
+Runner = Callable[[LabeledReport, ChatModel], Outcome]
+
+
 def run_live(
-    reports: Sequence[LabeledReport], save_path: str | None = None
+    reports: Sequence[LabeledReport],
+    save_path: str | None = None,
+    run: Runner = run_model,
 ) -> list[Outcome]:
-    """Run the model approach against DeepSeek, saving replies if asked."""
+    """Run a model approach against DeepSeek, saving replies if asked."""
     model = deepseek_model()  # first, so a missing key leaves no empty file
     # "x" never overwrites, so a dataset or an earlier run cannot be lost
     save = open(save_path, "x", encoding="utf-8") if save_path else None
@@ -384,7 +406,7 @@ def run_live(
     try:
         for item in reports:
             record = {"report_id": item.report.id, "model": MODEL, "replies": []}
-            outcomes.append(run_model(item, recording_model(model, record)))
+            outcomes.append(run(item, recording_model(model, record)))
             if save:
                 save.write(json.dumps(record) + "\n")
                 save.flush()
@@ -394,8 +416,10 @@ def run_live(
     return outcomes
 
 
-def run_replay(reports: Sequence[LabeledReport], path: str) -> list[Outcome]:
-    """Run the model approach on saved replies."""
+def run_replay(
+    reports: Sequence[LabeledReport], path: str, run: Runner = run_model
+) -> list[Outcome]:
+    """Run a model approach on saved replies."""
     saved = load_replies(path)
     missing = [item.report.id for item in reports if item.report.id not in saved]
     if missing:
@@ -409,7 +433,7 @@ def run_replay(reports: Sequence[LabeledReport], path: str) -> list[Outcome]:
                 f"than {MODEL}"
             )
         model = ReplayModel(record)
-        outcomes.append(run_model(item, model))
+        outcomes.append(run(item, model))
         model.check_used()
     return outcomes
 
@@ -418,7 +442,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Score flood report priorities.")
     parser.add_argument("datasets", nargs="+", help="labelled JSON Lines files")
     parser.add_argument(
-        "--approach", choices=("baseline", "model", "both"), default="both"
+        "--approach", choices=("baseline", "model", "graph", "both"), default="both"
     )
     replies = parser.add_mutually_exclusive_group()
     replies.add_argument(
@@ -447,17 +471,19 @@ def main(argv: Sequence[str] | None = None) -> None:
             print()
             print(format_report("baseline", score_urgency(outcomes), None, seconds))
 
-        if args.approach in ("model", "both"):
+        if args.approach != "baseline":
+            approach = "graph" if args.approach == "graph" else "model"
+            run = run_graph if approach == "graph" else run_model
             start = time.perf_counter()
             if args.replay:
-                outcomes = run_replay(reports, args.replay)
+                outcomes = run_replay(reports, args.replay, run)
                 seconds = None
             else:
-                outcomes = run_live(reports, args.save_replies)
+                outcomes = run_live(reports, args.save_replies, run)
                 seconds = (time.perf_counter() - start) / count if count else None
             urgency = score_urgency(outcomes)
             print()
-            print(format_report("model", urgency, score_fields(outcomes), seconds))
+            print(format_report(approach, urgency, score_fields(outcomes), seconds))
     except (MissingAPIKeyError, ReplayError, OSError, ValueError) as error:
         sys.exit(f"error: {error}")
 
